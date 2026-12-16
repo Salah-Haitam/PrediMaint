@@ -27,3 +27,6 @@ quality/uncommitted/
 .idea/
 .DS_Store
 Thumbs.db
+
+# --- Cahier des charges (document de l'enseignant) : hors du dépôt ---
+*.pdf

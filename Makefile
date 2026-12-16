@@ -14,7 +14,8 @@ export MSYS_NO_PATHCONV := 1
 COMPOSE := docker compose --env-file .env --env-file docker/versions.env
 
 .PHONY: help env check-env up up-full init smoke check ps logs down clean \
-        generate-data demo replay governance demo-governance
+        generate-data generate-history load-history simulator simulator-stop \
+        kafka-offsets kafka-sample demo replay governance demo-governance
 
 help: ## Affiche cette aide
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -75,8 +76,32 @@ clean: check-env ## Arrête tout ET SUPPRIME les volumes (données perdues)
 # -----------------------------------------------------------------------------
 # Cibles des phases suivantes (pas encore implémentées)
 # -----------------------------------------------------------------------------
-generate-data: ## (Phase 1) Génère l'historique et alimente Kafka/Postgres
-	@echo "À venir en Phase 1."
+generate-data: generate-history load-history ## Génère l'historique Parquet PUIS le rejoue dans Kafka
+
+generate-history: check-env ## Génère l'historique Parquet + pannes.parquet dans ./data (ARGS=... pour changer les paramètres)
+	$(COMPOSE) --profile tools run --rm -T --build generator python generer_historique.py $(ARGS)
+
+load-history: check-env ## Rejoue l'historique Parquet dans le topic iot.sensors.history (Spark batch)
+	$(COMPOSE) --profile processing --profile tools run --rm -T spark-client \
+	  bash -c '/opt/spark/bin/spark-submit --conf spark.driver.host=$$(hostname -i) /opt/spark_jobs/ingestion/history_to_kafka.py $(ARGS)'
+
+simulator: check-env ## Démarre le simulateur IoT temps réel (topic iot.sensors.raw)
+	$(COMPOSE) --profile ingestion up -d --build iot-simulator
+
+simulator-stop: check-env ## Arrête le simulateur IoT
+	$(COMPOSE) --profile ingestion stop iot-simulator
+
+kafka-offsets: check-env ## Nombre de messages par partition des topics capteurs
+	@for t in iot.sensors.history iot.sensors.raw; do \
+	  echo "== $$t"; \
+	  $(COMPOSE) exec -T -e KAFKA_HEAP_OPTS=-Xmx128m kafka /opt/kafka/bin/kafka-get-offsets.sh \
+	    --bootstrap-server localhost:9092 --topic $$t; \
+	done
+
+kafka-sample: check-env ## Affiche 3 messages d'un topic (T=iot.sensors.raw par défaut)
+	$(COMPOSE) exec -T -e KAFKA_HEAP_OPTS=-Xmx128m kafka /opt/kafka/bin/kafka-console-consumer.sh \
+	  --bootstrap-server localhost:9092 --topic $(or $(T),iot.sensors.raw) --from-beginning \
+	  --max-messages 3 --property print.key=true
 
 replay: ## (Phase 3) Rejeu Kappa depuis l'offset 0 avec une nouvelle LOGIC_VERSION
 	@echo "À venir en Phase 3."

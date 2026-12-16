@@ -9,12 +9,12 @@
 # Profils :
 #   (aucun)       postgres, kafka, minio, init-*  -> TOUJOURS démarrés
 #   processing    spark-master, spark-worker
-#   ingestion     (Phase 1) kafka-connect/Debezium, générateurs
+#   ingestion     iot-simulator ; (Phase 1, Chouaib) kafka-connect/Debezium
 #   orchestration (Phase 5) airflow, mlflow
 #   viz           (Phase 6) superset, prometheus, grafana
 #   governance    (Phase 7) openmetadata — EXCLU de full (RAM)
 #   full          tout sauf governance (budget <= 11 Go, cf. docs/architecture.md)
-#   tools         conteneurs à la demande (spark-client pour spark-submit)
+#   tools         conteneurs à la demande (spark-client, generator)
 # =============================================================================
 
 name: maintenance-bigdata
@@ -35,6 +35,17 @@ x-spark-common: &spark-common
       COMMONS_POOL2_VERSION: ${COMMONS_POOL2_VERSION}
   volumes:
     - ./spark_jobs:/opt/spark_jobs:ro
+    - ./data:/data:ro                 # historique Parquet généré (lecture seule)
+
+# --- Bloc commun aux générateurs de données (historique + simulateur IoT) ----
+x-generator-common: &generator-common
+  image: ${GENERATOR_IMAGE}
+  build:
+    context: ./data_generator
+    args:
+      GENERATOR_BASE_IMAGE: ${GENERATOR_BASE_IMAGE}
+  volumes:
+    - ./data:/data                    # sorties : Parquet, pannes, pannes live
 
 # Identifiants MinIO du compte spark_rw, lus par S3A (cf. spark-defaults.conf)
 x-spark-s3-env: &spark-s3-env
@@ -235,9 +246,45 @@ services:
     depends_on:
       spark-master:
         condition: service_healthy
+        # spark-master est dans le profil processing : sans "required: false",
+        # "--profile tools" seul (ex. make generate-history) serait invalide.
+        required: false
       minio:
         condition: service_healthy
     mem_limit: 1g
+    restart: "no"
+
+  # ===========================================================================
+  # PROFIL ingestion : sources de données
+  # ===========================================================================
+
+  # Simulateur IoT temps réel -> topic iot.sensors.raw
+  iot-simulator:
+    <<: *generator-common
+    profiles: ["ingestion", "full"]
+    command: ["python", "simulateur_iot.py"]
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      TOPIC_CAPTEURS: iot.sensors.raw
+    depends_on:
+      init-kafka:
+        condition: service_completed_successfully   # topics créés avec leur rétention
+    healthcheck:
+      # Le simulateur touche /tmp/heartbeat à chaque tick : vivant si < 1 min
+      test: ["CMD-SHELL", "test -n \"$$(find /tmp/heartbeat -mmin -1 2>/dev/null)\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    mem_limit: 200m
+    restart: unless-stopped
+
+  # Générateur d'historique (one-shot, make generate-data) — profil tools
+  generator:
+    <<: *generator-common
+    profiles: ["tools"]
+    command: ["python", "generer_historique.py"]
+    mem_limit: 768m
     restart: "no"
 
 volumes:

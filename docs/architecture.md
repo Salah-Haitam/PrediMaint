@@ -86,8 +86,8 @@ et reconstruit Silver et Gold.
 |---|---|---|
 | *(aucun : toujours lancés)* | postgres, kafka, minio, init-kafka, init-minio | 0 |
 | `processing` | spark-master, spark-worker | 0 |
-| `tools` | spark-client (spark-submit à la demande) | 0 |
-| `ingestion` | kafka-connect (Debezium), générateurs | 1 |
+| `tools` | spark-client (spark-submit à la demande), generator (historique) | 0-1 |
+| `ingestion` | iot-simulator ; kafka-connect (Debezium, Chouaib) | 1 |
 | `orchestration` | airflow, mlflow | 5 |
 | `viz` | superset, prometheus, grafana, kafka-exporter | 6 |
 | `governance` | openmetadata, opensearch (**exclu de `full`**) | 7 |
