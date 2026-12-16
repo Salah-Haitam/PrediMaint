@@ -1,0 +1,9 @@
+# Fichier à copier dans %UserProfile%\.wslconfig (C:\Users\<vous>\.wslconfig)
+# puis, dans PowerShell :  wsl --shutdown   (et redémarrer Docker Desktop)
+#
+# Limite la VM WSL2 (qui héberge Docker Desktop) à 12 Go de RAM sur un PC de
+# 16 Go : il reste ~4 Go pour Windows, le navigateur et VS Code.
+# Le profil "full" est dimensionné à <= 11 Go (cf. docs/architecture.md).
+[wsl2]
+memory=12GB
+swap=8GB

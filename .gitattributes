@@ -1,0 +1,17 @@
+# Sous Windows, git convertit les fins de ligne en CRLF : les scripts exécutés
+# dans les conteneurs Linux casseraient ("/bin/sh^M: bad interpreter").
+# On force donc LF pour tout ce qui est exécuté ou lu dans un conteneur.
+*.sh       text eol=lf
+*.py       text eol=lf
+*.conf     text eol=lf
+*.env      text eol=lf
+.env.example text eol=lf
+Dockerfile text eol=lf
+Makefile   text eol=lf
+*.yml      text eol=lf
+*.yaml     text eol=lf
+*.json     text eol=lf
+*.sql      text eol=lf
+
+*.pdf binary
+*.png binary

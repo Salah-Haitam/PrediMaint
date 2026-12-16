@@ -1,0 +1,18 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "SparkLectureEcritureLakehouse",
+      "Effect": "Allow",
+      "Action": ["s3:*"],
+      "Resource": [
+        "arn:aws:s3:::bronze",      "arn:aws:s3:::bronze/*",
+        "arn:aws:s3:::silver",      "arn:aws:s3:::silver/*",
+        "arn:aws:s3:::gold",        "arn:aws:s3:::gold/*",
+        "arn:aws:s3:::quarantine",  "arn:aws:s3:::quarantine/*",
+        "arn:aws:s3:::checkpoints", "arn:aws:s3:::checkpoints/*",
+        "arn:aws:s3:::mlflow",      "arn:aws:s3:::mlflow/*"
+      ]
+    }
+  ]
+}

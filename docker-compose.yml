@@ -1,0 +1,246 @@
+# =============================================================================
+# Plateforme décisionnelle — Maintenance prédictive (architecture KAPPA)
+# -----------------------------------------------------------------------------
+# À lancer via le Makefile (make up, make up-full...) ou scripts/compose.sh,
+# qui passent les deux fichiers d'environnement :
+#   .env                -> secrets      (non versionné, modèle : .env.example)
+#   docker/versions.env -> versions     (versionné, source unique des tags)
+#
+# Profils :
+#   (aucun)       postgres, kafka, minio, init-*  -> TOUJOURS démarrés
+#   processing    spark-master, spark-worker
+#   ingestion     (Phase 1) kafka-connect/Debezium, générateurs
+#   orchestration (Phase 5) airflow, mlflow
+#   viz           (Phase 6) superset, prometheus, grafana
+#   governance    (Phase 7) openmetadata — EXCLU de full (RAM)
+#   full          tout sauf governance (budget <= 11 Go, cf. docs/architecture.md)
+#   tools         conteneurs à la demande (spark-client pour spark-submit)
+# =============================================================================
+
+name: maintenance-bigdata
+
+# --- Bloc commun aux conteneurs Spark (même image, mêmes montages) -----------
+x-spark-common: &spark-common
+  image: ${SPARK_IMAGE}
+  build:
+    context: ./docker/spark
+    args:
+      SPARK_BASE_IMAGE: ${SPARK_BASE_IMAGE}
+      SPARK_VERSION: ${SPARK_VERSION}
+      SCALA_BINARY: ${SCALA_BINARY}
+      DELTA_VERSION: ${DELTA_VERSION}
+      HADOOP_AWS_VERSION: ${HADOOP_AWS_VERSION}
+      AWS_SDK_BUNDLE_VERSION: ${AWS_SDK_BUNDLE_VERSION}
+      KAFKA_CLIENTS_VERSION: ${KAFKA_CLIENTS_VERSION}
+      COMMONS_POOL2_VERSION: ${COMMONS_POOL2_VERSION}
+  volumes:
+    - ./spark_jobs:/opt/spark_jobs:ro
+
+# Identifiants MinIO du compte spark_rw, lus par S3A (cf. spark-defaults.conf)
+x-spark-s3-env: &spark-s3-env
+  AWS_ACCESS_KEY_ID: ${MINIO_SPARK_RW_USER}
+  AWS_SECRET_ACCESS_KEY: ${MINIO_SPARK_RW_PASSWORD}
+
+services:
+
+  # ===========================================================================
+  # SERVICES DE BASE (sans profil : toujours démarrés)
+  # ===========================================================================
+
+  # Instance PostgreSQL UNIQUE : base métier "maintenance" (source CDC)
+  # + bases de métadonnées airflow, mlflow, superset, openmetadata.
+  postgres:
+    image: ${POSTGRES_IMAGE}
+    # wal_level=logical : requis par Debezium pour lire le journal (CDC)
+    command:
+      - postgres
+      - -c
+      - wal_level=logical
+      - -c
+      - max_replication_slots=4
+      - -c
+      - max_wal_senders=4
+      - -c
+      - shared_buffers=128MB
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: postgres
+      # Mots de passe lus par docker/postgres/init/01-init.sh
+      MAINTENANCE_DB_PASSWORD: ${MAINTENANCE_DB_PASSWORD}
+      DEBEZIUM_DB_PASSWORD: ${DEBEZIUM_DB_PASSWORD}
+      AIRFLOW_DB_PASSWORD: ${AIRFLOW_DB_PASSWORD}
+      MLFLOW_DB_PASSWORD: ${MLFLOW_DB_PASSWORD}
+      SUPERSET_DB_PASSWORD: ${SUPERSET_DB_PASSWORD}
+      OPENMETADATA_DB_PASSWORD: ${OPENMETADATA_DB_PASSWORD}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    mem_limit: 600m
+    restart: unless-stopped
+
+  # Kafka en mode KRaft (broker + contrôleur dans le même processus, sans Zookeeper)
+  kafka:
+    image: ${KAFKA_IMAGE}
+    environment:
+      # Identifiant de cluster KRaft (fixe, non secret)
+      CLUSTER_ID: "mFkSi3bSQ0WlWCZ0Dl6Ktw"
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      # PLAINTEXT : réseau Docker interne ; EXTERNAL : accès depuis le PC hôte
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      # Un seul broker -> facteur de réplication 1
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      # Topics créés explicitement par scripts/init.sh (rétention documentée)
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: "-Xms512m -Xmx512m"
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    ports:
+      - "127.0.0.1:29092:29092"
+    healthcheck:
+      # Le broker répond-il à une vraie requête ? (petit heap pour l'outil CLI)
+      test: ["CMD-SHELL", "KAFKA_HEAP_OPTS=-Xmx128m /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null"]
+      interval: 15s
+      timeout: 20s
+      retries: 10
+      start_period: 30s
+    mem_limit: 1g
+    restart: unless-stopped
+
+  # Stockage objet S3 du lakehouse (Delta Lake) — fork communautaire de MinIO
+  minio:
+    image: ${MINIO_IMAGE}
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - minio_data:/data
+    ports:
+      - "127.0.0.1:9000:9000"   # API S3
+      - "127.0.0.1:9001:9001"   # console web
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    mem_limit: 512m
+    restart: unless-stopped
+
+  # --- Conteneurs d'initialisation (one-shot, idempotents) -------------------
+  init-kafka:
+    image: ${KAFKA_IMAGE}
+    entrypoint: ["/bin/sh", "/scripts/init.sh", "kafka"]
+    environment:
+      KAFKA_HEAP_OPTS: "-Xmx256m"
+    volumes:
+      - ./scripts:/scripts:ro
+    depends_on:
+      kafka:
+        condition: service_healthy
+    mem_limit: 384m
+    restart: "no"
+
+  init-minio:
+    image: ${MC_IMAGE}
+    entrypoint: ["/bin/sh", "/scripts/init.sh", "minio"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      MINIO_SPARK_RW_USER: ${MINIO_SPARK_RW_USER}
+      MINIO_SPARK_RW_PASSWORD: ${MINIO_SPARK_RW_PASSWORD}
+      MINIO_BI_RO_USER: ${MINIO_BI_RO_USER}
+      MINIO_BI_RO_PASSWORD: ${MINIO_BI_RO_PASSWORD}
+    volumes:
+      - ./scripts:/scripts:ro
+    depends_on:
+      minio:
+        condition: service_healthy
+    mem_limit: 128m
+    restart: "no"
+
+  # ===========================================================================
+  # PROFIL processing : cluster Spark standalone
+  # ===========================================================================
+  spark-master:
+    <<: *spark-common
+    profiles: ["processing", "full"]
+    # L'entrypoint de l'image officielle exécute la commande telle quelle
+    command: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.master.Master",
+              "--host", "spark-master"]
+    environment:
+      SPARK_DAEMON_MEMORY: 256m      # le master ne fait que coordonner
+    ports:
+      - "127.0.0.1:8180:8080"        # interface web du master
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8080"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    mem_limit: 350m
+    restart: unless-stopped
+
+  spark-worker:
+    <<: *spark-common
+    profiles: ["processing", "full"]
+    command: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.worker.Worker",
+              "spark://spark-master:7077"]
+    environment:
+      <<: *spark-s3-env
+      SPARK_WORKER_CORES: 4          # 2 streaming + 2 batch
+      SPARK_WORKER_MEMORY: 2g        # 2 executors x 1g (heap seulement)
+      SPARK_DAEMON_MEMORY: 256m      # JVM du worker lui-même
+      SPARK_WORKER_DIR: /tmp/spark-work
+    ports:
+      - "127.0.0.1:8181:8081"        # interface web du worker
+    depends_on:
+      spark-master:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8081"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    # heap 2x1g + hors-heap ~2x300m + JVM worker ~200m ~= 2,8 Go -> 3g
+    mem_limit: 3g
+    restart: unless-stopped
+
+  # Client spark-submit à la demande (make smoke) — profil tools, hors budget full
+  spark-client:
+    <<: *spark-common
+    profiles: ["tools"]
+    environment:
+      <<: *spark-s3-env
+    depends_on:
+      spark-master:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    mem_limit: 1g
+    restart: "no"
+
+volumes:
+  pg_data:
+  kafka_data:
+  minio_data:

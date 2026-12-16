@@ -1,0 +1,29 @@
+# --- Secrets : ne JAMAIS versionner le vrai fichier .env ---
+.env
+.env.*
+!.env.example
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# --- Données générées localement (volumineuses, recréables par script) ---
+data/
+*.parquet
+*.csv.gz
+mlruns/
+spark-warehouse/
+metastore_db/
+derby.log
+
+# --- Great Expectations : artefacts générés ---
+quality/uncommitted/
+
+# --- Éditeurs / OS ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

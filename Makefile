@@ -1,0 +1,91 @@
+# =============================================================================
+# Makefile du projet — commandes de pilotage de la plateforme
+# Exécuté avec bash (Git Bash sous Windows) : aucune commande cmd/PowerShell.
+#   make help   -> liste des cibles
+# =============================================================================
+SHELL := bash
+.SHELLFLAGS := -eu -o pipefail -c
+.DEFAULT_GOAL := help
+
+# Git Bash convertit /opt/... en chemins Windows avant d'appeler docker.exe : on l'empêche.
+export MSYS_NO_PATHCONV := 1
+
+# docker compose avec les secrets (.env) ET les versions (docker/versions.env)
+COMPOSE := docker compose --env-file .env --env-file docker/versions.env
+
+.PHONY: help env check-env up up-full init smoke check ps logs down clean \
+        generate-data demo replay governance demo-governance
+
+help: ## Affiche cette aide
+	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
+	  awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
+
+# -----------------------------------------------------------------------------
+# Environnement
+# -----------------------------------------------------------------------------
+env: ## Crée .env depuis .env.example avec des mots de passe aléatoires
+	@if [ -f .env ]; then echo ".env existe déjà : rien à faire."; exit 0; fi
+	@cp .env.example .env
+	@# Chaque valeur "change_me_xxx" est remplacée par un secret aléatoire
+	@while grep -q 'change_me_' .env; do \
+	  secret=$$(openssl rand -hex 16); \
+	  sed -i "0,/change_me_[a-z_]*/s//$$secret/" .env; \
+	done
+	@echo ".env créé avec des secrets aléatoires (ne jamais le versionner)."
+
+check-env:
+	@test -f .env || { echo "ERREUR : .env absent. Lancez 'make env' (ou cp .env.example .env)."; exit 1; }
+
+# -----------------------------------------------------------------------------
+# Cycle de vie
+# -----------------------------------------------------------------------------
+up: check-env ## Démarre la base (Postgres, Kafka, MinIO, init) + Spark
+	$(COMPOSE) --profile processing up -d --build
+	$(COMPOSE) --profile processing ps
+
+up-full: check-env ## Démarre tout le profil full (hors gouvernance)
+	$(COMPOSE) --profile full up -d --build
+	$(COMPOSE) --profile full ps
+
+init: check-env ## Relance l'initialisation (topics, buckets, politiques)
+	$(COMPOSE) run --rm -T init-kafka
+	$(COMPOSE) run --rm -T init-minio
+
+smoke: check-env ## Test Spark : écrit puis relit une table Delta sur MinIO
+	$(COMPOSE) --profile processing --profile tools run --rm -T spark-client \
+	  bash -c '/opt/spark/bin/spark-submit --conf spark.driver.host=$$(hostname -i) /opt/spark_jobs/smoke_test.py'
+
+check: check-env ## Vérifications de la Phase 0 (bases, topics, buckets, droits)
+	@bash scripts/check_phase0.sh
+
+ps: check-env ## État des conteneurs
+	$(COMPOSE) --profile '*' ps
+
+logs: check-env ## Logs (ex. make logs S=kafka)
+	$(COMPOSE) --profile '*' logs --tail=100 $(S)
+
+down: check-env ## Arrête tous les conteneurs (les données sont conservées)
+	$(COMPOSE) --profile '*' down
+
+clean: check-env ## Arrête tout ET SUPPRIME les volumes (données perdues)
+	@read -r -p "Supprimer TOUS les volumes (Postgres, Kafka, MinIO) ? Tapez 'oui' : " rep; \
+	  [ "$$rep" = "oui" ] || { echo "Annulé."; exit 1; }
+	$(COMPOSE) --profile '*' down -v --remove-orphans
+
+# -----------------------------------------------------------------------------
+# Cibles des phases suivantes (pas encore implémentées)
+# -----------------------------------------------------------------------------
+generate-data: ## (Phase 1) Génère l'historique et alimente Kafka/Postgres
+	@echo "À venir en Phase 1."
+
+replay: ## (Phase 3) Rejeu Kappa depuis l'offset 0 avec une nouvelle LOGIC_VERSION
+	@echo "À venir en Phase 3."
+
+demo: ## (Phase 8) Démonstration de bout en bout
+	@echo "À venir en Phase 8."
+
+governance: ## (Phase 7) Démarre OpenMetadata (profil governance)
+	@echo "À venir en Phase 7."
+
+demo-governance: ## (Phase 7) Charge les métadonnées de démo dans OpenMetadata
+	@echo "À venir en Phase 7."

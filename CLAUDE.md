@@ -1,0 +1,247 @@
+# CLAUDE.md — Projet Processus Décisionnel Big Data (EMSI)
+
+> Fichier de contexte relu à chaque session. À mettre à jour à la fin de chaque phase
+> (cases cochées, décisions, problèmes, responsable).
+
+## 1. Sujet
+- **Titre** : Maintenance prédictive de machines industrielles
+- **Problème métier** : prédire les pannes à partir de capteurs (température, vibration, pression, vitesse).
+- **Question prédictive** : la machine va-t-elle tomber en panne dans les prochaines 24 h ? (classification binaire)
+- **KPI** : taux de pannes, MTBF, MTTR, disponibilité par machine, site et ligne, coût des interventions.
+- **Données personnelles** : techniciens (nom, email, matricule), pseudonymisés dès Silver.
+
+## 2. Sources de données
+1. PostgreSQL, base `maintenance` (machines, interventions, pièces, techniciens), capturée en **CDC avec Debezium**
+   vers les topics `maintenance.public.*`.
+2. Flux IoT simulé par un générateur Python, vers le topic `iot.sensors.raw`.
+3. Historique CSV/Parquet généré par script (au moins quelques millions de lignes), **rejoué dans Kafka** sur le topic
+   `iot.sensors.history`, pour rester fidèle à Kappa : tout passe par le journal.
+
+## 3. Architecture : KAPPA
+- Un seul chemin : tout est flux. **Une seule logique** de traitement en Spark Structured Streaming.
+- **Une seule application streaming** (un driver de 1 Go) qui porte plusieurs requêtes : Bronze, Silver et Gold.
+- **Cœurs** :
+  - le worker Spark a 4 cœurs (`SPARK_WORKER_CORES=4`) ;
+  - l'application streaming est plafonnée à `spark.cores.max=2` ;
+  - il reste donc 2 cœurs aux jobs batch lancés par Airflow, qui ne restent jamais en attente.
+  - Le calcul est détaillé dans `docs/architecture.md`.
+- **Mémoire Spark** (dans `docker/spark/spark-defaults.conf` et les variables d'environnement Compose) :
+  - Worker : `SPARK_WORKER_MEMORY=2g` (2 executors × 1g), `SPARK_DAEMON_MEMORY=256m`, `mem_limit` à 3 Go.
+  - Master : `SPARK_DAEMON_MEMORY=256m`, `mem_limit` à 0,35 Go.
+  - `spark.executor.memory=1g`, pour l'application streaming comme pour chaque job batch.
+  - `spark.driver.memory=512m` pour les jobs batch lancés depuis Airflow. Le driver streaming tourne dans son propre conteneur de 1 Go.
+  - Calcul de la RAM réelle du worker :
+
+    | Poste | Mémoire |
+    |---|---|
+    | Heap des 2 executors | 2 × 1 Go |
+    | Hors heap des 2 executors (métaspace, Netty, Python) | ≈ 2 × 300 Mo |
+    | JVM du worker | ≈ 200 Mo |
+    | **Total** | **≈ 2,8 Go**, d'où le `mem_limit` à 3 Go |
+
+    Ce calcul est expliqué dans `docs/notes_rapport.md`.
+- **Versionnement** : chaque job porte une constante `LOGIC_VERSION`, et les sorties ont une colonne `logic_version`.
+- **Rejeu** (`make replay`) : on change la logique et on incrémente `LOGIC_VERSION`. L'application relit Kafka depuis l'offset 0
+  et reconstruit Silver et Gold.
+- **Checkpoints** : `s3a://checkpoints/<job>/v<LOGIC_VERSION>/`. Une nouvelle version utilise un checkpoint vide, donc le job repart
+  vraiment de `startingOffsets=earliest`.
+- **Watermark uniquement dans Gold**, pour les fenêtres temporelles. Bronze et Silver n'en ont pas, donc ne perdent rien.
+  L'historique (`iot.sensors.history`) est rejoué **avant** le flux live, ou traité par une requête séparée, pour ne pas être écarté
+  comme donnée en retard. Ce choix est justifié dans `docs/notes_rapport.md`.
+- **Rétention Kafka** (explicite, appliquée par `scripts/init.sh`) :
+
+  | Topic | Partitions | Configuration |
+  |---|---|---|
+  | `iot.sensors.raw` | 3 | `retention.ms=-1` (infinie) |
+  | `iot.sensors.history` | 3 | `retention.ms=-1` (infinie) |
+  | `maintenance.public.{machines,interventions,pieces,techniciens}` | 1 | `cleanup.policy=compact` |
+  | Topics internes de Kafka Connect | — | compactés |
+
+  - Les topics capteurs sont le journal de référence du rejeu. Ils ne contiennent pas de données personnelles, seulement `machine_id`.
+  - Les topics CDC gardent le dernier état par clé, ce qui suffit à reconstruire les dimensions. Leurs tombstones servent au droit à l'oubli.
+- **Réglages de compaction CDC, démo et production** :
+
+  | Paramètre | Démo (pour voir la compaction en direct) | Production typique |
+  |---|---|---|
+  | `segment.ms` | 60000 (1 min) | 604800000 (7 j) |
+  | `min.cleanable.dirty.ratio` | 0.01 | 0.5 |
+  | `delete.retention.ms` | 60000 (1 min) | 86400000 (24 h) |
+
+  Les valeurs de démo provoquent une compaction fréquente qui charge le CPU et le disque ; elles ne sont pas faites pour la production.
+- **Limites à documenter** :
+  - coût disque d'une rétention infinie ;
+  - un topic compacté ne rejoue que le dernier état, pas l'historique complet des modifications.
+
+## 4. Stack imposée
+| Volet | Outil |
+|---|---|
+| Ingestion | Kafka 3.8 (KRaft, sans Zookeeper), Kafka Connect, Debezium |
+| Lakehouse | Delta Lake sur MinIO (S3A, image fork `pgsty/minio` : les images officielles ne sont plus publiées) ; buckets `bronze`, `silver`, `gold`, `quarantine`, `checkpoints`, `mlflow` |
+| Qualité | Great Expectations à l'entrée de Silver |
+| Traitement | Spark 3.5.10 (Structured Streaming et Spark SQL), PySpark, Python 3.10 |
+| Analytics | Cube en Spark SQL : tables Gold de faits et de dimensions, `CUBE` / `ROLLUP` |
+| ML | Spark MLlib, au moins 2 modèles comparés ; features en fenêtres glissantes, moyennes mobiles, écarts-types, lags ; AUC, F1, matrice de confusion |
+| MLOps | Airflow 2.10 (Python 3.10, LocalExecutor), MLflow (paramètres, métriques, Model Registry) |
+| Restitution | Superset (dashboard métier sur Gold), Grafana et Prometheus (débit Kafka, lag des consumers, métriques capteurs) |
+| Gouvernance | OpenMetadata (profil séparé), sécurité, RGPD |
+
+## 5. Médaillon
+- **Bronze** : données brutes sans perte, plus `ingestion_ts` et `source`.
+  Contient des données personnelles en clair, donc accessible uniquement à `spark_rw`.
+- **Silver** : nettoyé, dédupliqué, typé, conforme.
+  - **Great Expectations est exécuté dans `foreachBatch`**, à l'entrée de Silver : les lignes valides vont dans Silver, les invalides
+    dans `s3a://quarantine/...`, avec la raison du rejet.
+  - Le matricule est remplacé par un hash salé (`PII_SALT`) et l'email est supprimé.
+- **Gold** : faits et dimensions du cube, KPI, features ML. Consommé par Spark SQL, MLlib et Superset. Le watermark est appliqué ici.
+
+## 6. Catalogue : OpenMetadata
+- Profil Compose `governance`, **exclu de `full`** : il ne tourne jamais en même temps que Spark streaming et Superset.
+- Version allégée :
+  - OpenSearch avec `-Xms512m -Xmx512m` ;
+  - ingestion lancée à la demande ;
+  - base de métadonnées dans **notre Postgres** (base `openmetadata`, utilisateur dédié).
+- Budget : `governance` + Postgres + MinIO < 6 Go.
+- **Connecteur à tester en priorité : Delta Lake natif.** Le connecteur Datalake/S3 risque de lire les Parquet bruts et le `_delta_log` ;
+  on ne le garde qu'en repli.
+- Démo :
+  - tags PII (matricule, email, nom) ;
+  - glossaire (MTBF, MTTR, disponibilité…) ;
+  - descriptions et propriétaires des tables ;
+  - lignage Bronze → Silver → Gold, par l'API REST (OpenLineage en bonus).
+- Cibles : `make governance`, `make demo-governance`.
+- **Plan B** : Unity Catalog OSS, avec registre RGPD et lignage en markdown/Mermaid dans `governance/`.
+
+## 7. RGPD et sécurité
+- Registre des traitements dans `governance/registre_rgpd.md`.
+- Pseudonymisation dès Silver (hash salé du matricule, email supprimé).
+- Droit à l'oubli (`governance/droit_oubli.py`) :
+  - `DELETE` sur Bronze, Silver et Gold ;
+  - `VACUUM`, en tenant compte du time travel qui conserve les anciennes versions (rétention réduite de façon contrôlée) ;
+  - tombstone Kafka sur le topic CDC compacté.
+- **Accès MinIO** (politiques créées par `scripts/init.sh`) :
+  - `spark_rw` : lecture et écriture sur tous les buckets. **C'est le seul utilisateur qui accède à `bronze`**, qui contient des données
+    personnelles en clair.
+  - `bi_ro` : **lecture seule sur `gold` uniquement**. Utilisé par Superset et les outils de BI.
+  - L'utilisateur root MinIO sert uniquement à l'administration et à l'init.
+- **PostgreSQL** : une base et un utilisateur par service (`maintenance_app`, `debezium` en réplication, `airflow`, `mlflow`, `superset`,
+  `openmetadata`).
+- **Superset** : des rôles distincts (Admin, Analyste en lecture).
+- Secrets uniquement dans `.env` (non versionné). `.env.example` est versionné. Aucun mot de passe en dur.
+
+## 8. Docker Compose : règles
+- Versions d'images **figées** (jamais `latest`).
+- **`docker/versions.env`** est la source unique des versions : Spark, Delta, hadoop-aws, aws-sdk, Kafka, Python, Airflow.
+  Il est lu par les Dockerfiles Spark et Airflow (build args) et par le Makefile.
+- Spark depuis Airflow : **option A**. L'image Airflow (Python 3.10) embarque Java 17, `pyspark==3.5.10` et les mêmes jars que
+  l'image Spark, et lance les jobs avec `spark-submit` vers `spark://spark-master:7077`.
+- Profils : `ingestion`, `processing`, `orchestration`, `viz`, `governance`, `full` (`full` exclut `governance`).
+  Les services de base (postgres, kafka, minio) n'ont pas de profil et démarrent toujours.
+- Une seule instance PostgreSQL 16 (`wal_level=logical`) avec les bases `maintenance`, `airflow`, `mlflow`, `superset` et
+  `openmetadata`, chacune avec son utilisateur.
+- `mem_limit` sur chaque service ; **total ≤ 11 Go en `full`** (tableau dans `docs/architecture.md`).
+  WSL2 est configuré à `memory=12GB` et `swap=8GB` (`.wslconfig`).
+- Réglages pour économiser la RAM :
+  - `AIRFLOW__WEBSERVER__WORKERS=1` ;
+  - Superset lancé avec **2 workers gunicorn**.
+- `healthcheck` partout, avec `depends_on: condition: service_healthy`. Volumes nommés.
+- Conteneurs `init-kafka` et `init-minio` (sans profil : relancés à chaque `up`, idempotents) ; `make init` les relance.
+  Plus tard : connecteur Debezium, initialisation d'Airflow et de Superset. Détail des tâches d'init : topics Kafka (avec leur rétention), buckets et politiques MinIO, connecteur Debezium, initialisation d'Airflow et de Superset.
+- `Makefile` avec `SHELL := bash` (Git Bash sous Windows), sans aucune commande propre à cmd ou PowerShell.
+  Cibles : `up`, `up-full`, `init`, `generate-data`, `demo`, `replay`, `down`, `clean`, `governance`, `demo-governance`.
+- `.gitattributes` : `*.sh text eol=lf`.
+
+## 9. Structure du dépôt
+```
+.
+├── README.md, CLAUDE.md, docker-compose.yml, .env.example, Makefile
+├── docker/            # versions.env, Dockerfiles (spark, airflow), init postgres
+├── scripts/           # init.sh (topics, buckets, politiques, connecteurs)
+├── data_generator/    # historique + simulateur IoT + alimentation de la base maintenance
+├── ingestion/         # config des connecteurs Debezium/Kafka Connect
+├── spark_jobs/{bronze,silver,gold,ml}/
+├── quality/           # suites Great Expectations
+├── airflow/dags/
+├── monitoring/        # prometheus.yml, dashboards Grafana provisionnés
+├── superset/          # export du dashboard
+├── governance/        # catalogue, registre RGPD, droit à l'oubli
+└── docs/              # architecture.md (Mermaid), notes_rapport.md
+```
+
+## 10. Répartition des rôles du trinôme
+| Membre | Nom | Périmètre | Phases |
+|---|---|---|---|
+| Membre 1 | _à compléter_ | Ingestion, lakehouse, qualité | 1, 2, 3 |
+| Membre 2 | _à compléter_ | Analytics et ML (cube Gold) | 4 |
+| Membre 3 | _à compléter_ | Orchestration, visualisation, gouvernance | 5, 6, 7 |
+
+## 11. Plan en phases
+- [x] Phase 0 : architecture (Mermaid), squelette du dépôt, docker-compose minimal (Postgres, Kafka, MinIO, Spark)
+- [ ] Phase 1 : générateurs de données, CDC Debezium, Bronze
+- [ ] Phase 2 : Silver avec Great Expectations, quarantaine, pseudonymisation
+- [ ] Phase 3 : Gold (cube et KPI), démo du rejeu Kappa
+- [ ] Phase 4 : features, MLlib (2 modèles), MLflow
+- [ ] Phase 5 : DAG Airflow de bout en bout
+- [ ] Phase 6 : Superset, Grafana et Prometheus
+- [ ] Phase 7 : gouvernance (OpenMetadata), RGPD, sécurité
+- [ ] Phase 8 : README, `make demo`, notes pour le rapport et les slides
+
+## 12. Règles de travail
+1. **Une phase à la fois.** Ne jamais coder la phase suivante sans le « go » de l'utilisateur.
+2. Fin de phase :
+   - lancer les tests (`docker compose ps`, logs sans erreur, commandes de test) ;
+   - vérifier qu'aucun secret n'est versionné ;
+   - montrer `git status` ;
+   - committer au format `phase N: <résumé>` ;
+   - cocher la phase ici, compléter le journal et inclure ce fichier dans le commit ;
+   - rappeler l'objectif de la phase suivante et attendre « go ».
+3. Code **commenté en français**, simple et lisible : il doit pouvoir être expliqué à l'oral.
+4. Noter les choix, leurs justifications et leurs limites dans `docs/notes_rapport.md` au fil de l'eau.
+5. Choix ambigu : **poser la question**, ne pas deviner.
+
+## 13. Décisions
+### Décisions prises
+- Architecture Kappa.
+- Catalogue OpenMetadata, dans un profil séparé ; plan B Unity Catalog OSS.
+- **Spark depuis Airflow : option A** (`spark-submit` depuis l'image Airflow en Python 3.10, avec Java 17, pyspark et les mêmes jars ;
+  versions centralisées dans `docker/versions.env`). L'option B est écartée parce que monter le socket Docker donne un accès root à l'hôte.
+- **Historique rejoué dans Kafka** (`iot.sensors.history`), et non chargé directement en Bronze.
+- Une seule application streaming (`spark.cores.max=2`, worker à 4 cœurs).
+- Watermark uniquement dans Gold ; l'historique est rejoué avant le live.
+- GE dans `foreachBatch`, avec quarantaine.
+- MinIO : `spark_rw` est le seul sur bronze ; `bi_ro` a la lecture seule sur gold.
+- Compaction CDC réglée en mode démo (valeurs de production documentées).
+### Décisions en attente
+- (aucune)
+
+## 14. Journal (décisions, problèmes, responsable)
+### Phase 0
+- Fait :
+  - squelette du dépôt ; `docker-compose.yml` (postgres, kafka KRaft, minio, init-kafka, init-minio, spark-master, spark-worker,
+    spark-client en profil `tools`) ;
+  - image Spark personnalisée (Delta 3.3.3, hadoop-aws 3.3.4, spark-sql-kafka 3.5.10) ;
+  - `docker/versions.env` ; `scripts/init.sh` (topics et buckets) ; politiques MinIO ;
+  - `Makefile`, `scripts/compose.sh`, `scripts/check_phase0.sh` ;
+  - `docs/architecture.md`, `docs/notes_rapport.md`, `README.md`.
+- Décisions :
+  - MinIO : fork `pgsty/minio:RELEASE.2026-08-04T00-00-00Z` et `pgsty/mc:RELEASE.2026-12-16T00-00-00Z`, car `minio/minio` renvoie 404.
+  - Super-utilisateur Postgres `postgres_admin` (le préfixe `pg_` est réservé).
+  - Les conteneurs d'init n'ont pas de profil (toujours lancés, idempotents).
+  - `spark-client` (profil `tools`, 1 Go) sert au `spark-submit` à la demande et ne compte pas dans le budget `full`.
+  - Topics internes de Connect : `connect.configs`, `connect.offsets`, `connect.status`, à reprendre en Phase 1.
+  - Identifiants S3A passés par des variables d'environnement (`AWS_ACCESS_KEY_ID`, compte `spark_rw`).
+  - Ports liés à `127.0.0.1` ; UI du Spark master sur 8180, du worker sur 8181 (8080 est réservé à Airflow).
+- Vérifié :
+  - tous les services sont `healthy` ;
+  - 5 bases avec leurs propriétaires ; `debezium` a le rôle de réplication ; `wal_level=logical` ;
+  - topics configurés comme prévu ;
+  - 6 buckets ; `bi_ro` est refusé sur bronze ;
+  - Python 3.10.12 ;
+  - smoke test Delta réussi (1000/1000 lignes) ;
+  - RAM au repos ≈ 1,1 Go.
+- Problèmes :
+  - `make.exe` est bloqué par une politique Windows dans la session de Claude (les commandes équivalentes ont été lancées à la main) ;
+  - `spark-submit` n'est pas dans le PATH (on utilise `/opt/spark/bin/spark-submit`) ;
+  - conversion des chemins par Git Bash (`MSYS_NO_PATHCONV=1`) ;
+  - `spark-master` a été recréé une fois après le build ; le worker s'est reconnecté seul ;
+  - `.wslconfig` n'est pas encore appliqué (Docker dispose de 8 Go).
+- Responsable : _à compléter_ (socle commun du trinôme)
