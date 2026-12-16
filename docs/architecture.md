@@ -100,19 +100,19 @@ WSL2 est limité à `memory=12GB`, avec `swap=8GB` (cf. `docs/wslconfig.example`
 | Service | `mem_limit` | Remarque |
 |---|---|---|
 | postgres | 0,6 Go | `shared_buffers=128MB`, 5 bases |
-| kafka | 1 Go | heap JVM 512 Mo |
+| kafka | 0,8 Go | heap JVM 512 Mo ; mesuré : ≈ 550 Mo |
 | kafka-connect (Debezium) | 0,6 Go | mesuré : 445 Mo (heap 384 Mo) |
 | minio | 0,5 Go | |
 | spark-master | 0,35 Go | `SPARK_DAEMON_MEMORY=256m` : il ne fait que coordonner |
 | spark-worker | **3 Go** | voir le calcul ci-dessous |
-| spark-streaming (driver) | 1 Go | une seule application pour Bronze, Silver et Gold (Phase 1) |
-| airflow | 1,8 Go | porte le driver des jobs batch (option A) ; `AIRFLOW__WEBSERVER__WORKERS=1` |
+| spark-streaming (driver) | 1,5 Go | une seule application pour Bronze, Silver et Gold ; relevé de 1 à 1,5 Go en Phase 2 (mesuré : ≈ 1 Go avec 4 requêtes et Great Expectations) |
+| airflow | 1,6 Go | porte le driver des jobs batch (option A) ; `AIRFLOW__WEBSERVER__WORKERS=1` |
 | mlflow | 0,3 Go | |
 | superset | 1 Go | 2 workers gunicorn |
-| prometheus | 0,3 Go | |
+| prometheus | 0,25 Go | |
 | grafana | 0,25 Go | |
 | kafka-exporter | 0,1 Go | |
-| iot-simulator + intervention-writer | 0,13 + 0,1 Go | mesuré : 22 Mo + 28 Mo |
+| iot-simulator + intervention-writer | 0,064 + 0,064 Go | mesuré : 22 Mo + 28 Mo |
 | **Total** | **≈ 11,0 Go** | |
 
 Profil `governance`, lancé seul avec postgres et minio : OpenMetadata (≈ 2,5 Go) + OpenSearch (≈ 1 Go, heap 512 Mo) + postgres + minio,

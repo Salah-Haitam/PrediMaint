@@ -16,7 +16,7 @@ COMPOSE := docker compose --env-file .env --env-file docker/versions.env
 .PHONY: help env check-env up up-full init smoke check ps logs down clean \
         generate-data generate-history load-history simulator simulator-stop \
         kafka-offsets kafka-sample demo replay governance demo-governance \
-        ingestion streaming cdc-register cdc-status cdc-reset verif-bronze spark-job
+        ingestion streaming cdc-register cdc-status cdc-reset verif-bronze test-silver verif-silver spark-job
 
 # Lance un script PySpark ponctuel sur le cluster (ex. make spark-job JOB=tests/verif_bronze.py)
 SPARK_SUBMIT = $(COMPOSE) --profile processing --profile tools run --rm -T spark-client \
@@ -122,6 +122,12 @@ cdc-reset: check-env ## Supprime le connecteur Debezium, ses offsets ET le slot 
 
 verif-bronze: check-env ## Test : Bronze contient exactement les messages Kafka (ni perte ni doublon)
 	$(call SPARK_SUBMIT,tests/verif_bronze.py)
+
+test-silver: check-env ## Test unitaire : règles Great Expectations + pseudonymisation (jeu de données fixe)
+	$(call SPARK_SUBMIT,tests/test_regles_ge.py)
+
+verif-silver: check-env ## Test : conservation, quarantaine ≈ 0,2 %, aucun doublon, aucune donnée personnelle en Silver
+	$(call SPARK_SUBMIT,tests/verif_silver.py)
 
 spark-job: check-env ## Lance un script PySpark (JOB=chemin relatif à spark_jobs/)
 	$(call SPARK_SUBMIT,$(JOB))

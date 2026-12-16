@@ -35,6 +35,7 @@ x-spark-common: &spark-common
       COMMONS_POOL2_VERSION: ${COMMONS_POOL2_VERSION}
   volumes:
     - ./spark_jobs:/opt/spark_jobs:ro
+    - ./quality:/opt/quality:ro       # suites Great Expectations (import quality.suites)
     - ./data:/data:ro                 # historique Parquet généré (lecture seule)
 
 # --- Bloc commun aux générateurs de données (historique + simulateur IoT) ----
@@ -54,8 +55,9 @@ x-generator-common: &generator-common
 x-spark-s3-env: &spark-s3-env
   AWS_ACCESS_KEY_ID: ${MINIO_SPARK_RW_USER}
   AWS_SECRET_ACCESS_KEY: ${MINIO_SPARK_RW_PASSWORD}
-  PYTHONPATH: /opt/spark_jobs
+  PYTHONPATH: /opt/spark_jobs:/opt
   PII_SALT: ${PII_SALT}
+  GX_ANALYTICS_ENABLED: "false"    # Great Expectations : aucun envoi de télémétrie
 
 services:
 
@@ -138,7 +140,7 @@ services:
       timeout: 20s
       retries: 10
       start_period: 30s
-    mem_limit: 1g
+    mem_limit: 800m                  # heap 512m ; mesuré : ~550 Mo
     restart: unless-stopped
 
   # Stockage objet S3 du lakehouse (Delta Lake) — fork communautaire de MinIO
@@ -264,9 +266,12 @@ services:
   spark-streaming:
     <<: *spark-common
     profiles: ["processing", "full"]
-    command: ["bash", "-c", "exec /opt/spark/bin/spark-submit --conf spark.driver.host=spark-streaming --conf spark.driver.memory=512m /opt/spark_jobs/streaming_app.py"]
+    # Mémoire du driver : tas Java 512m + plafonds hors tas (métaspace, cache de code,
+    # mémoire directe) pour que JVM + Python (Great Expectations) tiennent dans mem_limit.
+    command: ["bash", "-c", "exec /opt/spark/bin/spark-submit --conf spark.driver.host=spark-streaming --conf spark.driver.memory=512m --conf 'spark.driver.extraJavaOptions=-XX:MaxMetaspaceSize=192m -XX:ReservedCodeCacheSize=64m -XX:MaxDirectMemorySize=128m -Xss512k' /opt/spark_jobs/streaming_app.py"]
     environment:
       <<: *spark-s3-env
+      MALLOC_ARENA_MAX: "2"           # limite la fragmentation mémoire de la glibc (threads JVM)
     ports:
       - "127.0.0.1:4040:4040"        # interface Spark de l'application streaming
     depends_on:
@@ -283,7 +288,7 @@ services:
       timeout: 5s
       retries: 5
       start_period: 60s
-    mem_limit: 1g
+    mem_limit: 1536m                 # 4 requêtes (Bronze x2, Silver x2) + Great Expectations
     restart: unless-stopped
 
   # ===========================================================================
@@ -309,6 +314,9 @@ services:
       # via ${env:DEBEZIUM_DB_PASSWORD} (EnvVarConfigProvider de Kafka)
       CONNECT_CONFIG_PROVIDERS: env
       CONNECT_CONFIG_PROVIDERS_ENV_CLASS: org.apache.kafka.common.config.provider.EnvVarConfigProvider
+      # Un seul worker Connect : inutile d'attendre 5 min (défaut) avant de réassigner le
+      # connecteur après un redémarrage de Kafka.
+      CONNECT_SCHEDULED_REBALANCE_MAX_DELAY_MS: 10000
       DEBEZIUM_DB_PASSWORD: ${DEBEZIUM_DB_PASSWORD}
     ports:
       - "127.0.0.1:8083:8083"        # API REST de Kafka Connect
@@ -362,7 +370,7 @@ services:
       timeout: 5s
       retries: 3
       start_period: 20s
-    mem_limit: 96m
+    mem_limit: 64m                   # mesuré : ~28 Mo
     restart: unless-stopped
 
   # Simulateur IoT temps réel -> topic iot.sensors.raw
@@ -383,7 +391,7 @@ services:
       timeout: 5s
       retries: 3
       start_period: 20s
-    mem_limit: 128m                  # mesuré : ~20 Mo
+    mem_limit: 64m                   # mesuré : ~22 Mo
     restart: unless-stopped
 
   # Générateur d'historique (one-shot, make generate-data) — profil tools

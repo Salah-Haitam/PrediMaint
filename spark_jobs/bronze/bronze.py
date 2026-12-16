@@ -19,20 +19,7 @@ from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
 
 from common import config
-
-
-def _lire_kafka(spark: SparkSession, topics: list[str], max_par_batch: int, tolerer_trous: bool) -> DataFrame:
-    return (
-        spark.readStream.format("kafka")
-        .option("kafka.bootstrap.servers", config.KAFKA_BOOTSTRAP)
-        .option("subscribe", ",".join(topics))
-        .option("startingOffsets", "earliest")
-        .option("maxOffsetsPerTrigger", max_par_batch)   # limite la taille d'un micro-batch (RAM)
-        # Les topics CDC sont COMPACTÉS : des offsets disparaissent normalement.
-        # Pour les capteurs (jamais compactés), un trou serait une vraie perte -> erreur.
-        .option("failOnDataLoss", str(not tolerer_trous).lower())
-        .load()
-    )
+from common.flux import lire_kafka
 
 
 def _colonnes_bronze(df: DataFrame) -> DataFrame:
@@ -76,7 +63,7 @@ def demarrer(spark: SparkSession) -> list:
         ("bronze_cdc", config.TOPICS_CDC, 50_000, True),
     ]:
         q = (
-            _colonnes_bronze(_lire_kafka(spark, topics, max_batch, trous))
+            _colonnes_bronze(lire_kafka(spark, topics, max_batch, trous))
             .writeStream.queryName(nom)
             .foreachBatch(_ecrire_par_topic(nom))
             .option("checkpointLocation", config.checkpoint(nom, config.BRONZE_VERSION))

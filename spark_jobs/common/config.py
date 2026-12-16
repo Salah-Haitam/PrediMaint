@@ -47,6 +47,16 @@ def table_bronze(topic: str) -> str:
     return f"{BRONZE}/cdc_{topic.split('.')[-1]}"
 
 
+def table_silver(nom: str) -> str:
+    """silver/capteurs, silver/machines, silver/techniciens, silver/pieces, silver/interventions"""
+    return f"{SILVER}/{nom}"
+
+
+def table_quarantaine(nom: str) -> str:
+    """Lignes rejetées par Great Expectations, avec leur raison : quarantine/capteurs..."""
+    return f"{QUARANTAINE}/{nom}"
+
+
 def checkpoint(job: str, version: int) -> str:
     """Checkpoint versionné : changer de version = repartir de l'offset 0."""
     return f"{CHECKPOINTS}/{job}/v{version}"
