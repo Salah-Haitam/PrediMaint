@@ -6,7 +6,7 @@ Airflow et MLflow, Superset, Grafana, et OpenMetadata.
 
 **Question prédictive** : la machine va-t-elle tomber en panne dans les prochaines 24 h ?
 
-> État : **Phase 0** (socle : Postgres, Kafka, MinIO, Spark). Voir `CLAUDE.md` pour le plan complet.
+> État : Phase 0 terminée ; Phase 1 en cours (générateurs : branche `phase-1-generateurs`). Voir `CLAUDE.md` pour le plan complet.
 
 ## Prérequis
 
@@ -69,6 +69,16 @@ make check    # vérifie bases, topics, buckets, droits MinIO, version de Python
 make smoke    # Spark écrit puis relit une table Delta sur MinIO
 make help     # liste des commandes
 ```
+
+Données (Phase 1) :
+
+```bash
+make generate-data   # historique Parquet (~6,5 M relevés, seed 42) PUIS rejeu dans le topic iot.sensors.history
+make simulator       # flux IoT temps réel -> iot.sensors.raw
+make kafka-offsets   # nombre de messages par topic
+```
+
+Les formats des données sont décrits dans `docs/contrats_donnees.md`.
 
 Sans `make`, `scripts/compose.sh` remplace `docker compose`. Il passe `.env` et `docker/versions.env` :
 

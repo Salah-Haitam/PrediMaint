@@ -1,0 +1,5 @@
+# Dépendances du générateur d'historique et du simulateur IoT (versions figées)
+numpy==1.26.4
+pandas==2.2.3
+pyarrow==17.0.0
+confluent-kafka==2.6.1

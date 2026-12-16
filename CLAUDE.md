@@ -147,7 +147,8 @@
 - Conteneurs `init-kafka` et `init-minio` (sans profil : relancés à chaque `up`, idempotents) ; `make init` les relance.
   Plus tard : connecteur Debezium, initialisation d'Airflow et de Superset. Détail des tâches d'init : topics Kafka (avec leur rétention), buckets et politiques MinIO, connecteur Debezium, initialisation d'Airflow et de Superset.
 - `Makefile` avec `SHELL := bash` (Git Bash sous Windows), sans aucune commande propre à cmd ou PowerShell.
-  Cibles : `up`, `up-full`, `init`, `generate-data`, `demo`, `replay`, `down`, `clean`, `governance`, `demo-governance`.
+  Cibles : `up`, `up-full`, `init`, `generate-data`, `demo`, `replay`, `down`, `clean`, `governance`, `demo-governance`
+  (plus `generate-history`, `load-history`, `simulator`, `simulator-stop`, `kafka-offsets`, `kafka-sample`, `check`, `smoke`).
 - `.gitattributes` : `*.sh text eol=lf`.
 
 ## 9. Structure du dépôt
@@ -156,15 +157,16 @@
 ├── README.md, CLAUDE.md, docker-compose.yml, .env.example, Makefile
 ├── docker/            # versions.env, Dockerfiles (spark, airflow), init postgres
 ├── scripts/           # init.sh (topics, buckets, politiques, connecteurs)
-├── data_generator/    # historique + simulateur IoT + alimentation de la base maintenance
+├── data_generator/    # modele.py, historique Parquet, simulateur IoT (la base maintenance relève de Chouaib)
+├── data/              # NON versionné : sorties des générateurs (make generate-data)
 ├── ingestion/         # config des connecteurs Debezium/Kafka Connect
-├── spark_jobs/{bronze,silver,gold,ml}/
+├── spark_jobs/{ingestion,bronze,silver,gold,ml}/   # ingestion = historique Parquet -> Kafka
 ├── quality/           # suites Great Expectations
 ├── airflow/dags/
 ├── monitoring/        # prometheus.yml, dashboards Grafana provisionnés
 ├── superset/          # export du dashboard
 ├── governance/        # catalogue, registre RGPD, droit à l'oubli
-└── docs/              # architecture.md (Mermaid), notes_rapport.md
+└── docs/              # architecture.md (Mermaid), notes_rapport.md, contrats_donnees.md
 ```
 
 ## 10. Répartition des rôles du trinôme
@@ -287,3 +289,34 @@
   | Tâche | Fait par | Relu par |
   |---|---|---|
   | Squelette, Docker Compose | Haitam SALAH-EDDINE | — |
+
+### Phase 1 (en cours)
+- Tâches :
+
+  | Tâche | Branche | Fait par | Relu par | État |
+  |---|---|---|---|---|
+  | Générateur d'historique + simulateur IoT | `phase-1-generateurs` | Haitam SALAH-EDDINE | Rim ZAKI | PR ouverte |
+  | Schéma Postgres + connecteur Debezium | — | Chouaib IKTACHE | Rim ZAKI | à faire |
+  | Bronze en streaming | — | Rim ZAKI | Haitam SALAH-EDDINE | à faire |
+- Fait (générateurs) :
+  - `data_generator/` : `modele.py` (partagé), `generer_historique.py`, `simulateur_iot.py`, Dockerfile ;
+  - `spark_jobs/ingestion/history_to_kafka.py` ;
+  - services `iot-simulator` (profil `ingestion`) et `generator` (profil `tools`) ;
+  - `docs/contrats_donnees.md`.
+- Décisions :
+  - le format JSON est commun aux deux topics capteurs (champs null conservés, `event_id = <machine_id>-<epoch_ms>`) ;
+  - clé Kafka = `machine_id` ;
+  - `./data` est monté en lecture seule sur `/data` dans Spark ;
+  - seed 42 et fin d'historique au 2026-12-01 (fixes, pour la reproductibilité) ;
+  - `machines.parquet` et `pannes.parquet` sont le contrat avec Chouaib ;
+  - les pannes live vont dans `data/live/pannes_live.jsonl` ;
+  - **décidé** : pendant la démo, chaque panne live crée une intervention corrective dans Postgres, pour que le CDC Debezium
+    soit visible en direct (tâche de Chouaib, cf. `docs/contrats_donnees.md` §4).
+- Vérifié :
+  - 6 457 773 relevés et 1 370 pannes, avec 3,05 % de positifs ;
+  - génération déterministe (md5 identiques) ;
+  - 6 457 773 messages dans `iot.sensors.history` en 12 s, lz4, 323 Mo ;
+  - le garde-fou anti-doublon refuse un second chargement ;
+  - simulateur `healthy` (20 Mo), cycle dégradation → panne → arrêt → redémarrage testé ;
+  - JSON identique entre l'historique et le live.
+- Problèmes : voir `docs/notes_rapport.md` (Phase 1).

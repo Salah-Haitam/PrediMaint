@@ -144,3 +144,60 @@
 | `spark-submit: command not found` | Pas dans le PATH de l'image officielle | Chemin complet `/opt/spark/bin/spark-submit` |
 | `make.exe` bloqué sur le poste de développement | Politique de contrôle des applications Windows | Commandes équivalentes lancées directement ; `scripts/compose.sh` en secours |
 | Chemins `/opt/...` déformés sous Git Bash | Conversion automatique des chemins par MSYS | `MSYS_NO_PATHCONV=1` dans le Makefile et les scripts |
+
+---
+
+## Phase 1 : générateurs de données (tâche de Haitam, relue par Rim)
+
+### 1. Pourquoi des données synthétiques ?
+- Il n'existe pas de jeu public qui réunisse à la fois des capteurs haute fréquence, une GMAO (interventions, pièces, techniciens)
+  et des pannes datées sur les mêmes machines.
+- Un générateur **paramétrable et déterministe** (seed fixe) permet à chaque membre de reproduire exactement les mêmes données
+  (vérifié par md5), de monter en volume (`--nb-machines`, `--jours`) et de connaître la vérité terrain.
+- **Limite à assumer à l'oral** : le modèle ML apprendra les signatures que nous avons nous-mêmes programmées. Ses performances
+  mesurent donc la qualité du pipeline, pas une capacité à prédire de vraies pannes.
+
+### 2. Volume et réalisme
+| Élément | Valeur |
+|---|---|
+| Parc | 100 machines, 4 types, 3 sites, 9 lignes |
+| Fréquence | un relevé toutes les 10 min, avec ±30 s de gigue |
+| Profondeur | 450 jours |
+| Volume | **6 457 773 relevés**, 140 Mo de Parquet, 323 Mo dans Kafka (lz4) |
+| Pannes | **1 370** (Weibull de forme 1,5) |
+
+- Le **MTBF** dépend du type de machine et de son âge : `MTBF_type / (1 + 0,04 × âge)`.
+- La réparation suit une loi log-normale. La machine n'émet aucun relevé pendant l'arrêt, ce qui est cohérent avec le MTTR.
+- **Signatures de dégradation** : une dérive quadratique (lente puis rapide) sur 24 à 72 h. Un capteur principal est touché selon le
+  type de panne, et des capteurs secondaires plus légèrement, pour que le modèle ne soit pas trivial. 15 % des pannes sont « soudaines »
+  (1 à 6 h de signes seulement) : ce sont des faux négatifs attendus.
+- **Classes déséquilibrées** : 3,05 % de positifs (relevés situés dans les 24 h avant une panne). Il faudra en tenir compte en Phase 4
+  (pondération des classes, AUC-PR, F1 plutôt que l'exactitude).
+- **Anomalies volontaires** (0,2 %) : valeurs manquantes, hors plage, doublons, machine inconnue. Elles alimentent la démonstration
+  de Great Expectations et de la quarantaine en Phase 2.
+
+### 3. L'historique passe par Kafka (Kappa)
+- Le Parquet n'est **pas** lu directement par Bronze. Un job Spark batch (`spark_jobs/ingestion/history_to_kafka.py`) le rejoue dans
+  `iot.sensors.history`. Bronze n'a donc qu'une source, Kafka, et le rejeu traite l'historique comme n'importe quel flux.
+- **Ordre garanti par machine** : la clé Kafka est `machine_id` (une machine = une partition), et le job utilise
+  `repartition(machine_id)` puis `sortWithinPartitions(event_ts)`.
+- **Performance** : 6,46 M messages en **12 s** (environ 540 000 msg/s), avec lz4, `linger.ms=50` et des lots de 256 Ko.
+- **Garde-fou** : le job refuse d'écrire si le topic n'est pas vide, car le recharger dupliquerait tout l'historique.
+  `--force` est réservé aux tests.
+- Les champs `null` sont conservés dans le JSON (`ignoreNullFields=false`), comme dans le simulateur : **un seul format** pour les
+  deux topics.
+
+### 4. Simulateur temps réel
+- Il utilise le **même module `modele.py`** que l'historique : mêmes profils, mêmes signatures. Un modèle entraîné sur l'historique
+  reste donc valable sur le live.
+- Il envoie un relevé par machine toutes les 5 s (100 machines, soit 20 msg/s) et provoque environ 6 pannes par heure, avec des
+  dégradations de 5 min et des arrêts de 2 min. Ces durées sont raccourcies pour être visibles pendant la démo.
+- Producteur Kafka **idempotent** (`enable.idempotence`) avec compression lz4. Il consomme 20 Mo de RAM pour une limite de 200 Mo.
+- Healthcheck : un fichier « battement de cœur » est mis à jour à chaque tick.
+
+### Problèmes rencontrés (Phase 1, générateurs)
+| Problème | Solution |
+|---|---|
+| `depends_on` de `spark-client` (profil `tools`) vers `spark-master` (profil `processing`) : projet invalide avec `--profile tools` seul | `required: false` |
+| Taux de positifs affiché à 0 % | Erreur d'unité (pandas en nanosecondes, pas en millisecondes) : calcul via `total_seconds()` |
+| JSON du simulateur avec espaces, différent de celui de Spark | `json.dumps(separators=(",", ":"))` |
