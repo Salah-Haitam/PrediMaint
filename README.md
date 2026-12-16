@@ -80,6 +80,18 @@ make kafka-offsets   # nombre de messages par topic
 
 Les formats des données sont décrits dans `docs/contrats_donnees.md`.
 
+CDC, Bronze et Silver (Phases 1 et 2) :
+
+```bash
+make ingestion       # Debezium + base maintenance + simulateur + pannes live
+make streaming       # application Spark streaming unique : Bronze + Silver
+make verif-bronze    # Bronze = Kafka (ni perte ni doublon)
+make test-silver     # règles Great Expectations + pseudonymisation (test unitaire)
+make verif-silver    # quarantaine ≈ 0,2 %, aucun doublon, aucune donnée personnelle en Silver
+```
+
+Un guide par phase, avec démonstration et questions du jury : `docs/guides/phase-N.md`.
+
 Sans `make`, `scripts/compose.sh` remplace `docker compose`. Il passe `.env` et `docker/versions.env` :
 
 ```bash

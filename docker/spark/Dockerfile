@@ -38,6 +38,11 @@ RUN set -eux; \
 # API Python de Delta (DeltaTable...). --no-deps : pyspark est déjà fourni par l'image.
 RUN pip3 install --no-cache-dir --no-deps "delta-spark==${DELTA_VERSION}"
 
+# Great Expectations (contrôles qualité à l'entrée de Silver) + numpy/pandas,
+# versions figées dans requirements.txt (réutilisé par l'image Airflow).
+COPY requirements.txt /tmp/requirements.txt
+RUN pip3 install --no-cache-dir -r /tmp/requirements.txt && rm /tmp/requirements.txt
+
 # Configuration par défaut de toutes les applications Spark (S3A, Delta, mémoire, cœurs)
 COPY spark-defaults.conf /opt/spark/conf/spark-defaults.conf
 

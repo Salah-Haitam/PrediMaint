@@ -19,7 +19,7 @@
 
 ## 3. Architecture : KAPPA
 - Un seul chemin : tout est flux. **Une seule logique** de traitement en Spark Structured Streaming.
-- **Une seule application streaming** (un driver de 1 Go) qui porte plusieurs requêtes : Bronze, Silver et Gold.
+- **Une seule application streaming** (un driver de 1,5 Go) qui porte plusieurs requêtes : Bronze, Silver et Gold.
 - **Cœurs** :
   - le worker Spark a 4 cœurs (`SPARK_WORKER_CORES=4`) ;
   - l'application streaming est plafonnée à `spark.cores.max=2` ;
@@ -213,7 +213,7 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
 ## 11. Plan en phases
 - [x] Phase 0 : architecture (Mermaid), squelette du dépôt, docker-compose minimal (Postgres, Kafka, MinIO, Spark)
 - [x] Phase 1 : générateurs de données, CDC Debezium, Bronze
-- [ ] Phase 2 : Silver avec Great Expectations, quarantaine, pseudonymisation
+- [x] Phase 2 : Silver avec Great Expectations, quarantaine, pseudonymisation
 - [ ] Phase 3 : Gold (cube et KPI), démo du rejeu Kappa
 - [ ] Phase 4 : features, MLlib (2 modèles), MLflow
 - [ ] Phase 5 : DAG Airflow de bout en bout
@@ -338,6 +338,36 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
   - cycle reset → snapshot → slot recréé ;
   - pannes live → `c` puis `u` dans le CDC.
 - Guide : `docs/guides/phase-1.md`.
+
+### Phase 2 (terminée)
+- Tâches :
+
+  | Tâche | Branche | Fait par | Relu par | État |
+  |---|---|---|---|---|
+  | Silver + Great Expectations + quarantaine | `phase-2-silver` | Haitam (avec assistant) — prévu : Rim ZAKI | Chouaib IKTACHE (après coup) | fusionné |
+  | Pseudonymisation | `phase-2-silver` | Haitam (avec assistant) | Rim ZAKI (après coup) | fusionné |
+- Fait :
+  - `quality/suites.py` (règles GE) ; `spark_jobs/silver/validation.py` (GE dans `foreachBatch`, moteur Spark,
+    `unexpected_index_list` → `raison_rejet`) ;
+  - `silver/capteurs.py` (typage, déduplication, GE, quarantaine) ; `silver/cdc.py` (dernier état par clé, MERGE, GE interventions) ;
+  - `silver/pseudonymisation.py` (HMAC-SHA256 avec `PII_SALT` ; email, nom, prénom supprimés) ;
+  - `common/flux.py` (lecture Kafka commune, référentiel machines lu dans le topic CDC) ;
+  - `make test-silver`, `make verif-silver` ; guide `docs/guides/phase-2.md`.
+- Décisions :
+  - GE 1.25.0 (+ numpy 1.26.4, pandas 2.2.3) dans `docker/spark/requirements.txt`, réutilisé par l'image Airflow ;
+  - les doublons d'`event_id` vont en quarantaine (raison `doublon`) ; déduplication entre lots par anti-jointure sur Silver
+    (partitions `mois` du lot), sans état streaming ni watermark ;
+  - tables Silver à chemin fixe (`silver/<table>`) avec colonne `logic_version` ; la dédup ne regarde que la version courante ;
+  - `nom` et `prenom` sont supprimés aussi (pas seulement l'email) ; `technicien_id` est gardé comme clé technique ;
+  - driver streaming à **1,5 Go** (plafonds JVM hors heap + `MALLOC_ARENA_MAX=2`) ; compensé par kafka 0,8 Go,
+    simulateur et writer 64 Mo, prometheus 0,25 Go, airflow 1,6 Go (total ≈ 10,98 Go) ;
+  - `CONNECT_SCHEDULED_REBALANCE_MAX_DELAY_MS=10000` (sinon connecteur `UNASSIGNED` 5 min après un redémarrage de Kafka).
+- Vérifié (`make verif-silver`) :
+  - historique : Silver 6 444 864 + quarantaine 12 909 = 6 457 773 messages Kafka ;
+  - quarantaine 0,200 %, chaque type égal aux anomalies injectées (3 230 / 3 230 / 3 226 / 3 223) ;
+  - 0 doublon ; aucune des 74 valeurs personnelles de Bronze trouvée en Silver ;
+  - dimensions = clés vivantes Kafka ;
+  - `verif-bronze` toujours OK ; driver ≈ 1,07 Go sur 1,5 Go, 0 OOM.
 
 ### Règle de travail modifiée (16/12/2026, validée par Haitam)
 - Les phases s'enchaînent **sans attendre de « go »** entre elles. Les autres règles restent valables.

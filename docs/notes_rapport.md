@@ -288,3 +288,103 @@
 | `enregistrer_connecteur.py` : HTTP 404 sur `/status` juste après la création | Nouvelle tentative tolérée |
 | Driver streaming à 880 Mo sur 1 Go | `spark.driver.memory` ramené de 640 à 512 Mo |
 | Commande de modification du Makefile bloquée par un contrôle de sécurité (`--rm` dans le texte) | Modification faite avec l'éditeur |
+
+## Phase 2 : Silver, Great Expectations, quarantaine, pseudonymisation
+
+### 1. Silver lit Kafka, dans la même application streaming
+- Deux requêtes s'ajoutent aux deux requêtes Bronze dans `streaming_app.py` :
+
+  | Requête | Topics lus | Tables produites | Taille maximale d'un micro-batch |
+  |---|---|---|---|
+  | `silver_capteurs` | 2 topics capteurs | `silver/capteurs` | 300 000 messages |
+  | `silver_cdc` | 4 topics CDC | 4 tables de dimensions | 50 000 messages |
+- Checkpoints `s3a://checkpoints/silver_*/v<LOGIC_VERSION>` : changer la version fait repartir de l'offset 0 (rejeu, Phase 3).
+- **Pas de watermark** en Silver : aucune ligne n'est écartée pour retard. Chaque ligne porte `logic_version`.
+
+### 2. Great Expectations dans `foreachBatch`
+- Les règles sont dans `quality/suites.py`. Le moteur `spark_jobs/silver/validation.py` les exécute :
+  - contexte GE **éphémère** (rien sur disque) ;
+  - source **Spark** (les métriques sont calculées par le cluster) ;
+  - `result_format=COMPLETE` avec `unexpected_index_column_names=[event_id]`.
+
+  GE renvoie les clés des lignes fautives règle par règle. On les regroupe en `raison_rejet` (plusieurs raisons séparées par `;`),
+  puis on fait une jointure pour séparer les lignes valides des lignes rejetées.
+- Règles des capteurs :
+  - `event_ts` non nul ;
+  - chaque capteur non nul ;
+  - chaque capteur dans sa plage physique (température 0–200 °C, vibration 0–50 mm/s, pression 0–300 bar, vitesse 0–5000 tr/min) ;
+  - `machine_id` présent dans le référentiel.
+
+  Le **référentiel** est relu à chaque lot dans le topic CDC compacté `maintenance.public.machines` (une centaine de messages). Il
+  vient donc lui aussi du journal.
+- Règles des interventions :
+  - `machine_id` et `date_debut` non nuls ;
+  - statut et type dans leur liste de valeurs ;
+  - coût total ≥ 0 ;
+  - durée ≥ 0.
+- Choix de version : `great_expectations==1.25.0`, avec numpy 1.26.4 et pandas 2.2.3 (les mêmes que le générateur), figés dans
+  `docker/spark/requirements.txt`. Ce fichier sera réutilisé par l'image Airflow, qui lance les mêmes jobs (option A).
+  La télémétrie GE est coupée (`GX_ANALYTICS_ENABLED=false`).
+- **Limite** : GE ajoute environ 10 à 15 s par lot de 300 000 lignes (≈ 70 métriques calculées). Le rattrapage de l'historique
+  passe d'environ 5 à environ 12 minutes ; c'est acceptable, car il n'est fait qu'une fois par version de logique.
+
+### 3. Déduplication sans état
+- Si le même message Kafka est relu (même `topic`/`partition`/`offset`), il est supprimé : c'est un rejeu technique.
+- Clé métier `event_id` :
+  - dans le lot, on garde le premier message (ordre Kafka) ; les suivants partent en quarantaine (`doublon`) ;
+  - entre lots, on cherche l'`event_id` dans Silver, en ne lisant que les **partitions des mois présents dans le lot** et la même
+    `logic_version`. On exclut les lignes de mêmes coordonnées Kafka, pour qu'un lot rejoué après un crash ne se prenne pas pour
+    un doublon.
+- Nous n'utilisons pas `dropDuplicates` en streaming : sans watermark, son état garderait les 6,5 millions de clés en mémoire, et
+  avec un watermark il écarterait les données en retard. Or la décision du projet est de ne poser de watermark qu'en Gold.
+
+### 4. CDC → dimensions Silver
+- Pour chaque table : dernier changement par clé dans le lot (ordre des offsets), puis **MERGE Delta**.
+  - Si l'opération est `d` ou un tombstone, la ligne est supprimée.
+  - Sinon, elle est mise à jour ou insérée.
+- Le MERGE est idempotent (rejouer un lot donne le même état). Silver contient le **dernier état**, comme le topic compacté.
+  Le tombstone servira au droit à l'oubli (Phase 7).
+- Typage Debezium :
+  - un `DATE` arrive en nombre de jours depuis 1970 ;
+  - un `TIMESTAMPTZ` arrive en texte ISO ;
+  - un `NUMERIC` arrive en double (`decimal.handling.mode=double`).
+
+### 5. Pseudonymisation (RGPD)
+- `matricule` devient `matricule_hash = HMAC-SHA256(PII_SALT, matricule)`. `email`, `nom` et `prenom` sont supprimés dès Silver.
+- **Pourquoi un HMAC** : il n'y a que 90 000 matricules possibles (`TEC-10000` à `TEC-99999`), donc un SHA-256 sans secret se casserait
+  par force brute en une seconde.
+- Le sel est lu depuis l'environnement et **le démarrage échoue** s'il est absent ou s'il vaut la valeur d'exemple.
+- Le hash est calculé dans une UDF Python. Avec `F.lit(sel)` en SQL, le sel apparaîtrait en clair dans le plan, visible dans
+  l'interface Spark.
+- **Limite** : c'est une pseudonymisation, pas une anonymisation. Avec le sel et Bronze, la ré-identification est possible. C'est
+  pourquoi Bronze est réservé à `spark_rw` et le sel reste dans `.env`.
+
+### 6. Mémoire du driver streaming : 1 Go → 1,5 Go
+- Avec 4 requêtes et GE, le conteneur a atteint sa limite de 1 Go (504 événements `memory.max` dans le cgroup) :
+
+  | Poste | Mémoire |
+  |---|---|
+  | JVM (dont heap 512 Mo) | 970 Mo |
+  | Python | 100 Mo |
+- Mesures prises :
+  - plafonds hors heap (`MaxMetaspaceSize=192m`, `ReservedCodeCacheSize=64m`, `MaxDirectMemorySize=128m`, `-Xss512k`) ;
+  - `MALLOC_ARENA_MAX=2` ;
+  - `mem_limit` à **1,5 Go**.
+- Pour rester à 11 Go en `full`, les marges mesurées sont reprises sur d'autres services :
+
+  | Service | Avant | Après | Mesuré |
+  |---|---|---|---|
+  | kafka | 1 Go | 0,8 Go | 550 Mo |
+  | iot-simulator | 128 Mo | 64 Mo | — |
+  | intervention-writer | 96 Mo | 64 Mo | — |
+  | prometheus (prévu) | 0,3 Go | 0,25 Go | — |
+  | airflow (prévu) | 1,8 Go | 1,6 Go | — |
+
+  Nouveau total : ≈ 10,98 Go (`docs/architecture.md`).
+
+### Problèmes rencontrés
+| Problème | Solution |
+|---|---|
+| GE 1.x : `DataContextRequiredError` en créant la suite avant le contexte | Contexte créé d'abord ; suite construite avec `expectations=[...]` |
+| Kafka redémarré : connecteur Debezium `UNASSIGNED` pendant 5 minutes (rééquilibrage coopératif, délai par défaut de 300 s) | `CONNECT_SCHEDULED_REBALANCE_MAX_DELAY_MS=10000` (un seul worker) |
+| Très peu de rejets `machine_inconnue` dans les premiers lots | Ce n'était pas un bug : les 3 223 lignes M-999 ont la même clé Kafka, donc elles sont toutes dans la partition 2 (offsets 1 290 640 à 1 293 862), traitées dans un seul lot |
