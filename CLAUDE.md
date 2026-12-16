@@ -234,6 +234,7 @@
    **Solution de repli** : si un membre ne peut pas exécuter l'environnement, le code est livré sous forme de fichier `.patch`.
    Le membre l'applique (`git apply`), le relit, le teste et le committe lui-même. La fiche de contribution indique alors
    **honnêtement qui a écrit quoi**.
+7. Ne jamais ajouter de Co-Authored-By ni de mention "Generated with Claude Code" dans les commits ou les pull requests.
 
 ## 13. Décisions
 ### Décisions prises
