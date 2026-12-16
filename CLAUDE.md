@@ -172,11 +172,13 @@
 ## 10. Répartition des rôles du trinôme
 
 ### Rôles principaux (cahier des charges)
-| Membre | Responsable du volet |
-|---|---|
-| Rim ZAKI | Ingestion, lakehouse et qualité |
-| Chouaib IKTACHE | Analytics et ML |
-| Haitam SALAH-EDDINE | Orchestration, visualisation et gouvernance |
+| Membre | Compte GitHub | Responsable du volet |
+|---|---|---|
+| Rim ZAKI | `Rimzaky19` | Ingestion, lakehouse et qualité |
+| Chouaib IKTACHE | `shovelbovel` | Analytics et ML |
+| Haitam SALAH-EDDINE | `Salah-Haitam` | Orchestration, visualisation et gouvernance |
+
+Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteur : `gh pr create --reviewer <compte GitHub>`.
 
 ### Tâches par phase
 | Phase | Tâche | Fait par | Relu par |
@@ -205,6 +207,7 @@
 - Dans le journal (section 14), chaque phase liste ses tâches avec « Fait par » et « Relu par » (à la place de « Responsable »).
 - Chaque tâche se fait sur une branche `phase-N-<tâche>` (ex. `phase-1-bronze-streaming`) et passe par une **pull request**
   relue par la personne indiquée. Chacun committe avec **son propre compte Git**.
+- Avant d'ouvrir une PR, faire `git pull` sur `main` et rebaser sa branche dessus.
 - Tout fichier de code créé pour une tâche porte, dans son commentaire d'en-tête, la ligne : `Responsable : <nom>`.
 
 ## 11. Plan en phases
