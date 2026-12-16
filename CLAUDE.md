@@ -229,6 +229,11 @@
 3. Code **commenté en français**, simple et lisible : il doit pouvoir être expliqué à l'oral.
 4. Noter les choix, leurs justifications et leurs limites dans `docs/notes_rapport.md` au fil de l'eau.
 5. Choix ambigu : **poser la question**, ne pas deviner.
+6. Chaque membre travaille **sur sa propre machine**, avec son propre assistant, à partir de ce fichier. On ne prépare pas de code
+   pour un autre membre sur sa machine.
+   **Solution de repli** : si un membre ne peut pas exécuter l'environnement, le code est livré sous forme de fichier `.patch`.
+   Le membre l'applique (`git apply`), le relit, le teste et le committe lui-même. La fiche de contribution indique alors
+   **honnêtement qui a écrit quoi**.
 
 ## 13. Décisions
 ### Décisions prises

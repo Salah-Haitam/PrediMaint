@@ -22,6 +22,44 @@ Airflow et MLflow, Superset, Grafana, et OpenMetadata.
 2. Lancer `wsl --shutdown`.
 3. Redémarrer Docker Desktop.
 
+## Démarrer en tant que membre du trinôme
+
+1. **Cloner le dépôt**
+   ```bash
+   git clone https://github.com/Salah-Haitam/PrediMaint.git
+   cd PrediMaint
+   ```
+2. **Configurer Git avec SON compte.** Chacun committe sous son nom, ce qui sert à la fiche de contribution.
+   ```bash
+   git config user.name  "Prénom NOM"
+   git config user.email "adresse-du-compte-github@exemple.com"
+   ```
+3. **Créer son `.env`** (jamais versionné) :
+   ```bash
+   make env                  # mots de passe aléatoires
+   # ou : cp .env.example .env, puis remplacer les change_me_*
+   ```
+4. **Limiter la RAM de WSL2** :
+   - copier `docs/wslconfig.example` vers `%UserProfile%\.wslconfig` ;
+   - lancer `wsl --shutdown` ;
+   - redémarrer Docker Desktop.
+5. **Démarrer et vérifier l'environnement** :
+   ```bash
+   make up       # Postgres, Kafka, MinIO, Spark
+   make check    # bases, topics, buckets, droits MinIO
+   make smoke    # Spark -> MinIO -> Delta
+   ```
+6. **Créer sa branche de tâche.** Les tâches et relecteurs sont listés dans `CLAUDE.md`, section 10.
+   ```bash
+   git switch main && git pull
+   git switch -c phase-N-<tache>       # ex. phase-1-bronze-streaming
+   ```
+7. **Ouvrir une pull request vers `main`**, relue par la personne indiquée dans `CLAUDE.md`.
+
+> Avec un assistant IA, lui faire lire `CLAUDE.md` en premier : ce fichier contient tout le contexte, les règles et les décisions du projet.
+>
+> Le cahier des charges (PDF fourni par l'enseignant) n'est **pas** versionné dans ce dépôt. Il est à récupérer sur la plateforme du cours.
+
 ## Démarrage rapide
 
 ```bash
