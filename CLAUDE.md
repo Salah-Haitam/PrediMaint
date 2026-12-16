@@ -168,11 +168,42 @@
 ```
 
 ## 10. Répartition des rôles du trinôme
-| Membre | Nom | Périmètre | Phases |
+
+### Rôles principaux (cahier des charges)
+| Membre | Responsable du volet |
+|---|---|
+| Rim ZAKI | Ingestion, lakehouse et qualité |
+| Chouaib IKTACHE | Analytics et ML |
+| Haitam SALAH-EDDINE | Orchestration, visualisation et gouvernance |
+
+### Tâches par phase
+| Phase | Tâche | Fait par | Relu par |
 |---|---|---|---|
-| Membre 1 | _à compléter_ | Ingestion, lakehouse, qualité | 1, 2, 3 |
-| Membre 2 | _à compléter_ | Analytics et ML (cube Gold) | 4 |
-| Membre 3 | _à compléter_ | Orchestration, visualisation, gouvernance | 5, 6, 7 |
+| 0 | Squelette, Docker Compose | Haitam | — |
+| 1 | Générateur d'historique + simulateur IoT | Haitam | Rim |
+| 1 | Schéma Postgres + connecteur Debezium | Chouaib | Rim |
+| 1 | Bronze en streaming | Rim | Haitam |
+| 2 | Silver + Great Expectations + quarantaine | Rim | Chouaib |
+| 2 | Pseudonymisation | Haitam | Rim |
+| 3 | Gold : cube et KPI | Chouaib | Haitam |
+| 3 | Démo du rejeu Kappa | Rim | Chouaib |
+| 4 | Features + modèle 1 | Chouaib | Rim |
+| 4 | Modèle 2 + comparaison | Rim | Chouaib |
+| 4 | MLflow + Model Registry | Haitam | Chouaib |
+| 5 | DAG Airflow | Haitam | Rim |
+| 6 | Dashboard Superset | Rim | Haitam |
+| 6 | Grafana + Prometheus | Chouaib | Haitam |
+| 7 | OpenMetadata | Haitam | Chouaib |
+| 7 | Droit à l'oubli | Rim | Haitam |
+| 7 | Rôles et accès | Chouaib | Haitam |
+| 8 | README, make demo, intégration | Haitam | tous |
+| 8 | Rapport et slides (chacun ses tâches) | tous | tous |
+
+### Règles de contribution
+- Dans le journal (section 14), chaque phase liste ses tâches avec « Fait par » et « Relu par » (à la place de « Responsable »).
+- Chaque tâche se fait sur une branche `phase-N-<tâche>` (ex. `phase-1-bronze-streaming`) et passe par une **pull request**
+  relue par la personne indiquée. Chacun committe avec **son propre compte Git**.
+- Tout fichier de code créé pour une tâche porte, dans son commentaire d'en-tête, la ligne : `Responsable : <nom>`.
 
 ## 11. Plan en phases
 - [x] Phase 0 : architecture (Mermaid), squelette du dépôt, docker-compose minimal (Postgres, Kafka, MinIO, Spark)
@@ -192,7 +223,8 @@
    - vérifier qu'aucun secret n'est versionné ;
    - montrer `git status` ;
    - committer au format `phase N: <résumé>` ;
-   - cocher la phase ici, compléter le journal et inclure ce fichier dans le commit ;
+   - cocher la phase ici, compléter le journal (tâches, fait par, relu par) et inclure ce fichier dans le commit ;
+   - travail par tâche sur une branche `phase-N-<tâche>`, avec une PR relue (cf. section 10) ;
    - rappeler l'objectif de la phase suivante et attendre « go ».
 3. Code **commenté en français**, simple et lisible : il doit pouvoir être expliqué à l'oral.
 4. Noter les choix, leurs justifications et leurs limites dans `docs/notes_rapport.md` au fil de l'eau.
@@ -213,7 +245,7 @@
 ### Décisions en attente
 - (aucune)
 
-## 14. Journal (décisions, problèmes, responsable)
+## 14. Journal (décisions, problèmes, tâches : fait par / relu par)
 ### Phase 0
 - Fait :
   - squelette du dépôt ; `docker-compose.yml` (postgres, kafka KRaft, minio, init-kafka, init-minio, spark-master, spark-worker,
@@ -244,4 +276,8 @@
   - conversion des chemins par Git Bash (`MSYS_NO_PATHCONV=1`) ;
   - `spark-master` a été recréé une fois après le build ; le worker s'est reconnecté seul ;
   - `.wslconfig` n'est pas encore appliqué (Docker dispose de 8 Go).
-- Responsable : _à compléter_ (socle commun du trinôme)
+- Tâches :
+
+  | Tâche | Fait par | Relu par |
+  |---|---|---|
+  | Squelette, Docker Compose | Haitam SALAH-EDDINE | — |
