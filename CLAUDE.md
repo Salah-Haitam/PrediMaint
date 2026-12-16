@@ -309,7 +309,8 @@
   - seed 42 et fin d'historique au 2026-12-01 (fixes, pour la reproductibilité) ;
   - `machines.parquet` et `pannes.parquet` sont le contrat avec Chouaib ;
   - les pannes live vont dans `data/live/pannes_live.jsonl` ;
-  - l'intégration des pannes live dans Postgres est un point ouvert avec Chouaib.
+  - **décidé** : pendant la démo, chaque panne live crée une intervention corrective dans Postgres, pour que le CDC Debezium
+    soit visible en direct (tâche de Chouaib, cf. `docs/contrats_donnees.md` §4).
 - Vérifié :
   - 6 457 773 relevés et 1 370 pannes, avec 3,05 % de positifs ;
   - génération déterministe (md5 identiques) ;

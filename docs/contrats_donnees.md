@@ -12,7 +12,7 @@
 | `generer_historique.py` | `/data/historique/pannes.parquet` | script de chargement des interventions (Chouaib) |
 | `generer_historique.py` | `/data/referentiel/machines.parquet` | table `machines` de la base maintenance (Chouaib) |
 | `simulateur_iot.py` | topic **`iot.sensors.raw`** | Bronze (Rim) |
-| `simulateur_iot.py` | `/data/live/pannes_live.jsonl` | (optionnel) interventions live (Chouaib) |
+| `simulateur_iot.py` | `/data/live/pannes_live.jsonl` | service d'insertion des interventions live dans Postgres, donc CDC (Chouaib, §4) |
 
 - `/data` est le dossier `./data` du dépôt. Il n'est **pas versionné** : chaque membre le régénère avec `make generate-data`.
 - Ce dossier est monté **en lecture seule** sur `/data` dans les conteneurs Spark (`spark-worker`, `spark-client`).
@@ -164,9 +164,27 @@ Le simulateur écrit une ligne JSON par panne survenue pendant la démo. Les cha
 {"panne_id":"PL-M-002-1797434011","machine_id":"M-002","date_panne":"2026-12-16T15:13:31.464Z","type_panne":"fuite_hydraulique","duree_arret_min":2}
 ```
 
-**Point ouvert (Chouaib)** : faut-il insérer ces pannes live comme interventions dans Postgres, pour qu'elles passent par le CDC
-pendant la démo ? Si oui, il faudra un petit service qui lit ce fichier, ou bien le simulateur écrira directement dans Postgres.
-À décider ensemble.
+### Décision : chaque panne live crée une intervention corrective dans Postgres (tâche de Chouaib)
+
+**Décidé le 16/12/2026 par le trinôme.** Pendant la démo, toute panne générée par le simulateur doit créer une **intervention
+corrective** dans la base `maintenance`. L'insertion passe alors **en direct par le CDC Debezium** (Postgres → `maintenance.public.interventions`
+→ Bronze). C'est la démonstration la plus parlante du CDC.
+
+| Élément | Valeur |
+|---|---|
+| Responsable | **Chouaib IKTACHE** (tâche « Schéma Postgres + connecteur Debezium ») |
+| Relecteur | Rim ZAKI |
+| Entrée | `/data/live/pannes_live.jsonl`, une ligne JSON par panne (format ci-dessus), ajoutée par le simulateur |
+| Sortie | un `INSERT` dans la table des interventions : type corrective, machine, date de début = `date_panne`, date de fin = `date_panne + duree_arret_min` |
+
+Recommandations, à valider par Chouaib :
+- Un **petit service séparé** (par exemple `intervention-writer`, profil `ingestion`) lit le fichier en continu, à la manière de `tail -f`,
+  et insère avec le compte `maintenance_app`. Le simulateur reste ainsi indépendant du schéma SQL et sans identifiants Postgres.
+- **Idempotence** : utiliser `panne_id` comme clé unique, par exemple avec `INSERT ... ON CONFLICT DO NOTHING`. Un redémarrage du
+  service qui relit le fichier ne crée alors aucun doublon.
+- Le technicien, les pièces et le coût de l'intervention sont tirés par le script de Chouaib, avec les mêmes règles que pour les
+  interventions historiques.
+- Le format de `pannes_live.jsonl` est **figé par ce contrat**. Un champ supplémentaire nécessaire passe par une PR sur ce document.
 
 ---
 
