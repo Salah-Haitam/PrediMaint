@@ -47,10 +47,15 @@ x-generator-common: &generator-common
   volumes:
     - ./data:/data                    # sorties : Parquet, pannes, pannes live
 
-# Identifiants MinIO du compte spark_rw, lus par S3A (cf. spark-defaults.conf)
+# Environnement des drivers/executors Spark :
+#   identifiants MinIO du compte spark_rw (lus par S3A, cf. spark-defaults.conf),
+#   PYTHONPATH pour importer les modules communs (common/, bronze/...),
+#   sel de pseudonymisation (Silver).
 x-spark-s3-env: &spark-s3-env
   AWS_ACCESS_KEY_ID: ${MINIO_SPARK_RW_USER}
   AWS_SECRET_ACCESS_KEY: ${MINIO_SPARK_RW_PASSWORD}
+  PYTHONPATH: /opt/spark_jobs
+  PII_SALT: ${PII_SALT}
 
 services:
 
@@ -254,9 +259,111 @@ services:
     mem_limit: 1g
     restart: "no"
 
+  # Application streaming UNIQUE (Bronze + Silver + Gold) : un driver de 1 Go,
+  # plafonné à 2 cœurs (spark.cores.max, spark-defaults.conf)
+  spark-streaming:
+    <<: *spark-common
+    profiles: ["processing", "full"]
+    command: ["bash", "-c", "exec /opt/spark/bin/spark-submit --conf spark.driver.host=spark-streaming --conf spark.driver.memory=512m /opt/spark_jobs/streaming_app.py"]
+    environment:
+      <<: *spark-s3-env
+    ports:
+      - "127.0.0.1:4040:4040"        # interface Spark de l'application streaming
+    depends_on:
+      spark-worker:
+        condition: service_healthy
+      init-kafka:
+        condition: service_completed_successfully
+      init-minio:
+        condition: service_completed_successfully
+    healthcheck:
+      # L'interface web du driver répond = l'application tourne
+      test: ["CMD", "curl", "-fs", "http://localhost:4040/api/v1/applications"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    mem_limit: 1g
+    restart: unless-stopped
+
   # ===========================================================================
   # PROFIL ingestion : sources de données
   # ===========================================================================
+
+  # Kafka Connect + Debezium : CDC de la base maintenance -> topics maintenance.public.*
+  kafka-connect:
+    image: ${DEBEZIUM_CONNECT_IMAGE}
+    profiles: ["ingestion", "full"]
+    environment:
+      BOOTSTRAP_SERVERS: kafka:9092
+      GROUP_ID: predimaint-connect
+      # Topics internes créés et compactés par scripts/init.sh
+      CONFIG_STORAGE_TOPIC: connect.configs
+      OFFSET_STORAGE_TOPIC: connect.offsets
+      STATUS_STORAGE_TOPIC: connect.status
+      CONFIG_STORAGE_REPLICATION_FACTOR: 1
+      OFFSET_STORAGE_REPLICATION_FACTOR: 1
+      STATUS_STORAGE_REPLICATION_FACTOR: 1
+      HEAP_OPTS: "-Xms256m -Xmx384m"
+      # Le mot de passe n'est JAMAIS dans la config du connecteur : il est lu ici
+      # via ${env:DEBEZIUM_DB_PASSWORD} (EnvVarConfigProvider de Kafka)
+      CONNECT_CONFIG_PROVIDERS: env
+      CONNECT_CONFIG_PROVIDERS_ENV_CLASS: org.apache.kafka.common.config.provider.EnvVarConfigProvider
+      DEBEZIUM_DB_PASSWORD: ${DEBEZIUM_DB_PASSWORD}
+    ports:
+      - "127.0.0.1:8083:8083"        # API REST de Kafka Connect
+    depends_on:
+      init-kafka:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8083/connectors"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 40s
+    mem_limit: 600m
+    restart: unless-stopped
+
+  # One-shot : crée/charge la base maintenance PUIS enregistre le connecteur Debezium
+  init-cdc:
+    <<: *generator-common
+    profiles: ["ingestion", "full"]
+    command: ["sh", "-c", "python charger_maintenance.py && python enregistrer_connecteur.py"]
+    environment:
+      MAINTENANCE_DB_PASSWORD: ${MAINTENANCE_DB_PASSWORD}
+    volumes:
+      - ./data:/data:ro
+      - ./ingestion:/ingestion:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka-connect:
+        condition: service_healthy
+    mem_limit: 384m
+    restart: "no"
+
+  # Pannes live du simulateur -> interventions correctives dans Postgres (-> CDC)
+  intervention-writer:
+    <<: *generator-common
+    profiles: ["ingestion", "full"]
+    command: ["python", "service_pannes_live.py"]
+    environment:
+      MAINTENANCE_DB_PASSWORD: ${MAINTENANCE_DB_PASSWORD}
+    volumes:
+      - ./data:/data:ro
+    depends_on:
+      init-cdc:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "test -n \"$$(find /tmp/heartbeat -mmin -1 2>/dev/null)\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    mem_limit: 96m
+    restart: unless-stopped
 
   # Simulateur IoT temps réel -> topic iot.sensors.raw
   iot-simulator:
@@ -276,7 +383,7 @@ services:
       timeout: 5s
       retries: 3
       start_period: 20s
-    mem_limit: 200m
+    mem_limit: 128m                  # mesuré : ~20 Mo
     restart: unless-stopped
 
   # Générateur d'historique (one-shot, make generate-data) — profil tools

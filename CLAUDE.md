@@ -212,7 +212,7 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
 
 ## 11. Plan en phases
 - [x] Phase 0 : architecture (Mermaid), squelette du dépôt, docker-compose minimal (Postgres, Kafka, MinIO, Spark)
-- [ ] Phase 1 : générateurs de données, CDC Debezium, Bronze
+- [x] Phase 1 : générateurs de données, CDC Debezium, Bronze
 - [ ] Phase 2 : Silver avec Great Expectations, quarantaine, pseudonymisation
 - [ ] Phase 3 : Gold (cube et KPI), démo du rejeu Kappa
 - [ ] Phase 4 : features, MLlib (2 modèles), MLflow
@@ -293,14 +293,14 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
   |---|---|---|
   | Squelette, Docker Compose | Haitam SALAH-EDDINE | — |
 
-### Phase 1 (en cours)
+### Phase 1 (terminée)
 - Tâches :
 
   | Tâche | Branche | Fait par | Relu par | État |
   |---|---|---|---|---|
-  | Générateur d'historique + simulateur IoT | `phase-1-generateurs` | Haitam SALAH-EDDINE | Rim ZAKI | PR ouverte |
-  | Schéma Postgres + connecteur Debezium | — | Chouaib IKTACHE | Rim ZAKI | à faire |
-  | Bronze en streaming | — | Rim ZAKI | Haitam SALAH-EDDINE | à faire |
+  | Générateur d'historique + simulateur IoT | `phase-1-generateurs` | Haitam SALAH-EDDINE | Rim ZAKI | fusionné (PR #1) |
+  | Schéma Postgres + connecteur Debezium + service pannes live | `phase-1-cdc-bronze` | Haitam (avec assistant) — prévu : Chouaib IKTACHE | Rim ZAKI (après coup) | fusionné |
+  | Bronze en streaming | `phase-1-cdc-bronze` | Haitam (avec assistant) — prévu : Rim ZAKI | Haitam SALAH-EDDINE | fusionné |
 - Fait (générateurs) :
   - `data_generator/` : `modele.py` (partagé), `generer_historique.py`, `simulateur_iot.py`, Dockerfile ;
   - `spark_jobs/ingestion/history_to_kafka.py` ;
@@ -323,3 +323,26 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
   - simulateur `healthy` (20 Mo), cycle dégradation → panne → arrêt → redémarrage testé ;
   - JSON identique entre l'historique et le live.
 - Problèmes : voir `docs/notes_rapport.md` (Phase 1).
+- Fait (CDC et Bronze) :
+  - schéma `maintenance` et chargeur idempotent (`data_generator/charger_maintenance.py`) ;
+  - Kafka Connect/Debezium (profil `ingestion`), slot `predimaint_slot`, `make cdc-reset` / `cdc-register` / `cdc-status` ;
+  - service `intervention-writer` (panne live → INSERT `en_cours` → UPDATE `terminee`) ;
+  - application `spark-streaming` (Bronze : 2 requêtes, 6 tables Delta, exactly-once) ; `make verif-bronze`.
+- Décisions :
+  - Silver et Gold relisent **Kafka directement** (pas Bronze), pour que le rejeu parte vraiment de l'offset 0 ;
+  - Bronze est l'archive brute, en version fixe, jamais rejouée ;
+  - `LOGIC_VERSION` est stockée dans `spark_jobs/LOGIC_VERSION` (versionné) ;
+  - JSON Debezium sans schéma ; `decimal.handling.mode=double`.
+- Vérifié :
+  - Bronze = Kafka (historique : 6 457 773 = 6 457 773 ; CDC identique ; 0 doublon, 0 manquant) ;
+  - cycle reset → snapshot → slot recréé ;
+  - pannes live → `c` puis `u` dans le CDC.
+- Guide : `docs/guides/phase-1.md`.
+
+### Règle de travail modifiée (16/12/2026, validée par Haitam)
+- Les phases s'enchaînent **sans attendre de « go »** entre elles. Les autres règles restent valables.
+- Une branche par phase, avec une PR fusionnée après les tests ; les relecteurs prévus relisent après coup.
+- Les tâches prévues pour Rim ou Chouaib et réalisées par Haitam avec un assistant sont notées
+  « Fait par : Haitam (avec assistant) — prévu : <nom> ».
+- Un guide `docs/guides/phase-N.md` est écrit à la fin de chaque phase.
+- **Reprise après interruption** : regarder la dernière phase cochée en section 11 et la dernière entrée de ce journal.

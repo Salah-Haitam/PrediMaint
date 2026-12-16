@@ -1,5 +1,6 @@
 # =============================================================================
-# Image des générateurs de données (historique Parquet + simulateur IoT).
+# Image des générateurs de données (historique Parquet, simulateur IoT)
+# et des services de la base maintenance (chargement, pannes live, CDC).
 # Python 3.10, comme Spark et Airflow (cf. docker/versions.env).
 # Responsable : Haitam SALAH-EDDINE
 # =============================================================================
@@ -10,7 +11,8 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY modele.py generer_historique.py simulateur_iot.py ./
+# Tous les scripts Python et le schéma SQL de la base maintenance
+COPY *.py *.sql ./
 
 # Utilisateur non root (moindre privilège). /data est un montage du dossier ./data
 RUN useradd --create-home --uid 1000 generateur
