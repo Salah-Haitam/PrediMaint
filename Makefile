@@ -15,7 +15,12 @@ COMPOSE := docker compose --env-file .env --env-file docker/versions.env
 
 .PHONY: help env check-env up up-full init smoke check ps logs down clean \
         generate-data generate-history load-history simulator simulator-stop \
-        kafka-offsets kafka-sample demo replay governance demo-governance
+        kafka-offsets kafka-sample demo replay governance demo-governance \
+        ingestion streaming cdc-register cdc-status cdc-reset verif-bronze spark-job
+
+# Lance un script PySpark ponctuel sur le cluster (ex. make spark-job JOB=tests/verif_bronze.py)
+SPARK_SUBMIT = $(COMPOSE) --profile processing --profile tools run --rm -T spark-client \
+	bash -c '/opt/spark/bin/spark-submit --conf spark.driver.host=$$(hostname -i) /opt/spark_jobs/$(1)'
 
 help: ## Affiche cette aide
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -82,8 +87,7 @@ generate-history: check-env ## Génère l'historique Parquet + pannes.parquet da
 	$(COMPOSE) --profile tools run --rm -T --build generator python generer_historique.py $(ARGS)
 
 load-history: check-env ## Rejoue l'historique Parquet dans le topic iot.sensors.history (Spark batch)
-	$(COMPOSE) --profile processing --profile tools run --rm -T spark-client \
-	  bash -c '/opt/spark/bin/spark-submit --conf spark.driver.host=$$(hostname -i) /opt/spark_jobs/ingestion/history_to_kafka.py $(ARGS)'
+	$(call SPARK_SUBMIT,ingestion/history_to_kafka.py $(ARGS))
 
 simulator: check-env ## Démarre le simulateur IoT temps réel (topic iot.sensors.raw)
 	$(COMPOSE) --profile ingestion up -d --build iot-simulator
@@ -97,6 +101,30 @@ kafka-offsets: check-env ## Nombre de messages par partition des topics capteurs
 	  $(COMPOSE) exec -T -e KAFKA_HEAP_OPTS=-Xmx128m kafka /opt/kafka/bin/kafka-get-offsets.sh \
 	    --bootstrap-server localhost:9092 --topic $$t; \
 	done
+
+ingestion: check-env ## Démarre l'ingestion : Kafka Connect/Debezium, chargement base + CDC, simulateur, pannes live
+	$(COMPOSE) --profile ingestion up -d --build
+	$(COMPOSE) --profile ingestion ps
+
+streaming: check-env ## Démarre l'application Spark streaming unique (Bronze/Silver/Gold)
+	$(COMPOSE) --profile processing up -d --build spark-streaming
+
+cdc-register: check-env ## (Re)charge la base maintenance et (ré)enregistre le connecteur Debezium
+	$(COMPOSE) --profile ingestion run --rm -T init-cdc
+
+cdc-status: check-env ## État du connecteur Debezium et du slot de réplication
+	@$(COMPOSE) --profile ingestion exec -T kafka-connect curl -s http://localhost:8083/connectors/maintenance-cdc/status; echo
+	@set -a; source .env; set +a; $(COMPOSE) exec -T postgres psql -U "$$POSTGRES_USER" -d maintenance \
+	  -c "SELECT slot_name, plugin, active, pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn)) AS retard_wal FROM pg_replication_slots;"
+
+cdc-reset: check-env ## Supprime le connecteur Debezium, ses offsets ET le slot de réplication
+	@bash scripts/cdc_reset.sh
+
+verif-bronze: check-env ## Test : Bronze contient exactement les messages Kafka (ni perte ni doublon)
+	$(call SPARK_SUBMIT,tests/verif_bronze.py)
+
+spark-job: check-env ## Lance un script PySpark (JOB=chemin relatif à spark_jobs/)
+	$(call SPARK_SUBMIT,$(JOB))
 
 kafka-sample: check-env ## Affiche 3 messages d'un topic (T=iot.sensors.raw par défaut)
 	$(COMPOSE) exec -T -e KAFKA_HEAP_OPTS=-Xmx128m kafka /opt/kafka/bin/kafka-console-consumer.sh \

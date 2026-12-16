@@ -198,3 +198,38 @@ Recommandations, à valider par Chouaib :
 | `make simulator` / `make simulator-stop` | démarre ou arrête le flux temps réel |
 | `make kafka-offsets` | nombre de messages par partition |
 | `make kafka-sample T=iot.sensors.history` | affiche 3 messages |
+
+---
+
+## 6. Messages CDC : topics `maintenance.public.*` (Debezium)
+
+| Élément Kafka | Valeur |
+|---|---|
+| Clé | JSON de la clé primaire, ex. `{"technicien_id":1}`, `{"intervention_id":2881}`, `{"machine_id":"M-001"}` |
+| Valeur | enveloppe Debezium en JSON sans schéma, ou `null` (tombstone, après une suppression) |
+
+```json
+{"before":null,
+ "after":{"technicien_id":1,"matricule":"TEC-10037","nom":"Lahlou","prenom":"Imane","email":"...","site":"CASABLANCA","updated_at":"2026-12-16T15:40:02.850486Z"},
+ "source":{"connector":"postgresql","db":"maintenance","table":"techniciens","lsn":46172584,"ts_ms":1797435603450,"snapshot":"first_in_data_collection"},
+ "op":"r","ts_ms":1797435603570}
+```
+
+### Champs de l'enveloppe
+
+| Champ | Signification |
+|---|---|
+| `op` | `r` = lecture du snapshot initial, `c` = création, `u` = mise à jour, `d` = suppression (`after` vaut alors null) |
+| `after` | ligne après la modification ; `before` n'est rempli que pour les suppressions (replica identity par défaut) |
+| `source.lsn` | position de la modification dans le journal Postgres ; **ordre** des événements d'une même clé |
+
+### Encodage des types SQL
+
+| Type SQL | Encodage JSON |
+|---|---|
+| `TIMESTAMPTZ` | chaîne ISO 8601 UTC |
+| `DATE` | entier = nombre de jours depuis le 1970-01-01 (ex. `date_mise_en_service`) |
+| `NUMERIC` | nombre (`decimal.handling.mode=double`) |
+
+### Schéma des tables
+Voir `data_generator/schema_maintenance.sql`.

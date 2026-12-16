@@ -1,0 +1,31 @@
+{
+  "name": "maintenance-cdc",
+  "config": {
+    "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
+    "tasks.max": "1",
+
+    "database.hostname": "postgres",
+    "database.port": "5432",
+    "database.user": "debezium",
+    "database.password": "${env:DEBEZIUM_DB_PASSWORD}",
+    "database.dbname": "maintenance",
+
+    "topic.prefix": "maintenance",
+    "table.include.list": "public.machines,public.techniciens,public.pieces,public.interventions",
+
+    "plugin.name": "pgoutput",
+    "slot.name": "predimaint_slot",
+    "publication.name": "dbz_publication",
+    "publication.autocreate.mode": "disabled",
+
+    "snapshot.mode": "initial",
+    "tombstones.on.delete": "true",
+    "decimal.handling.mode": "double",
+    "time.precision.mode": "adaptive_time_microseconds",
+
+    "key.converter": "org.apache.kafka.connect.json.JsonConverter",
+    "key.converter.schemas.enable": "false",
+    "value.converter": "org.apache.kafka.connect.json.JsonConverter",
+    "value.converter.schemas.enable": "false"
+  }
+}

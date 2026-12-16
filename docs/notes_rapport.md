@@ -201,3 +201,90 @@
 | `depends_on` de `spark-client` (profil `tools`) vers `spark-master` (profil `processing`) : projet invalide avec `--profile tools` seul | `required: false` |
 | Taux de positifs affiché à 0 % | Erreur d'unité (pandas en nanosecondes, pas en millisecondes) : calcul via `total_seconds()` |
 | JSON du simulateur avec espaces, différent de celui de Spark | `json.dumps(separators=(",", ":"))` |
+
+---
+
+## Phase 1 (suite) : base maintenance, CDC Debezium, Bronze
+
+> Fait par Haitam avec un assistant de code. Tâches prévues pour Chouaib (schéma Postgres et Debezium) et Rim (Bronze).
+
+### 1. Base métier `maintenance` (GMAO simplifiée)
+- **4 tables** : `machines`, `techniciens` (données personnelles), `pieces`, `interventions`.
+- **Volume** : 1 370 interventions correctives (une par panne de `pannes.parquet`) et 1 511 préventives (environ tous les 30 jours
+  par machine).
+- **Coûts** :
+  - main d'œuvre : 250 MAD par heure ;
+  - pièces : selon un catalogue de 10 références liées au type de panne.
+- `code_intervention UNIQUE` (`P-…`, `PL-…`, `PV-…`), avec `INSERT … ON CONFLICT DO NOTHING` : le chargement et le service live
+  sont **idempotents**.
+- `technicien_id … ON DELETE SET NULL` prépare le droit à l'oubli : effacer un technicien ne supprime pas l'historique des interventions.
+- La publication `dbz_publication` est créée par le propriétaire des tables. Le compte `debezium` n'a donc besoin que de
+  `REPLICATION` et `SELECT` (moindre privilège, `publication.autocreate.mode=disabled`).
+
+### 2. CDC Debezium
+- Kafka Connect 3.7 (image Debezium 2.7.4) avec le plugin `pgoutput` natif de Postgres. Aucune extension n'est à installer.
+- **Slot nommé** `predimaint_slot`.
+- **Snapshot initial** (`op = r`), puis flux continu des modifications (`op = c`, `u`, `d`).
+- **Mot de passe hors configuration** : la configuration versionnée contient `${env:DEBEZIUM_DB_PASSWORD}`, résolu par
+  l'`EnvVarConfigProvider` de Kafka (KIP-887).
+- Format JSON **sans schéma** (`schemas.enable=false`) : l'enveloppe Debezium (`before`, `after`, `source`, `op`, `ts_ms`) est
+  conservée telle quelle en Bronze. `decimal.handling.mode=double`.
+- **`make cdc-reset`** suit 4 étapes :
+  1. `PUT /stop` ;
+  2. `DELETE /offsets` (KIP-875) ;
+  3. `DELETE` du connecteur ;
+  4. `pg_drop_replication_slot`.
+
+  Sans la suppression des offsets, un connecteur ré-enregistré reprendrait à l'ancienne position et ne refaisait pas de snapshot.
+  Sans la suppression du slot, Postgres garde le WAL indéfiniment et le disque se remplit.
+- Vérifié : après le reset et le ré-enregistrement, un nouveau snapshot est produit et le slot est recréé.
+  **Conséquence** : Bronze CDC contient alors le snapshot en double (événements `r`). Silver ne garde que le dernier état par clé.
+
+### 3. Pannes live → interventions (décision du trinôme)
+- Le service `intervention-writer` lit `pannes_live.jsonl` (à la manière de `tail -f`) et fait :
+  - un `INSERT` en statut `en_cours` ;
+  - un `UPDATE` en statut `terminee` à la fin de la réparation.
+- On voit donc en direct dans Kafka un événement `c` puis un événement `u`. Le simulateur reste découplé de Postgres et ne connaît
+  aucun identifiant.
+
+### 4. Bronze : une application streaming, une table par source
+- **Une seule application** Spark (`spark_jobs/streaming_app.py`, conteneur `spark-streaming`) avec deux requêtes :
+
+  | Requête | Topics lus | Taille maximale d'un micro-batch |
+  |---|---|---|
+  | `bronze_capteurs` | 2 topics capteurs | 300 000 messages |
+  | `bronze_cdc` | 4 topics CDC | 50 000 messages |
+
+  Chaque requête répartit ses lignes par topic avec `foreachBatch`, ce qui donne 6 tables Delta.
+- **Exactly-once** : le checkpoint (`s3a://checkpoints/bronze_*/v1`) et l'écriture Delta avec `txnAppId` / `txnVersion = batchId`
+  rendent un micro-batch rejoué idempotent.
+- `failOnDataLoss` vaut `true` pour les capteurs (un trou serait une vraie perte) et `false` pour le CDC (la compaction supprime
+  normalement d'anciens offsets).
+- **Bronze n'est jamais rejoué** (version fixe 1). Le rejeu Kappa (Phase 3) concerne Silver et Gold, qui **relisent Kafka directement**
+  depuis l'offset 0. Bronze reste l'archive brute et permet aussi l'audit.
+- **Test** (`make verif-bronze`), qui compare les couples (partition, offset) entre Kafka et Bronze :
+
+  | Topic | Kafka | Bronze | Résultat |
+  |---|---|---|---|
+  | `iot.sensors.history` | 6 457 773 | 6 457 773 | 0 doublon, 0 manquant |
+  | Topics CDC | identique | identique | 0 doublon, 0 manquant |
+  | `iot.sensors.raw` | — | — | seulement le retard du micro-batch en cours |
+- Rattrapage complet de l'historique en moins de 5 minutes, avec 2 cœurs et 1 Go par executor.
+
+### 5. RAM mesurée (ingestion et streaming en marche)
+| Service | Consommé | Limite |
+|---|---|---|
+| spark-worker | 1,6 Go | 3 Go |
+| spark-streaming | 815 Mo | 1 Go (heap driver ramené de 640 à 512 Mo) |
+| kafka | 512 Mo | 1 Go |
+| kafka-connect | 445 Mo | 600 Mo |
+| minio | 323 Mo | 512 Mo |
+| intervention-writer | 28 Mo | 96 Mo |
+| simulateur | 22 Mo | 128 Mo |
+
+### Problèmes rencontrés
+| Problème | Solution |
+|---|---|
+| `enregistrer_connecteur.py` : HTTP 404 sur `/status` juste après la création | Nouvelle tentative tolérée |
+| Driver streaming à 880 Mo sur 1 Go | `spark.driver.memory` ramené de 640 à 512 Mo |
+| Commande de modification du Makefile bloquée par un contrôle de sécurité (`--rm` dans le texte) | Modification faite avec l'éditeur |

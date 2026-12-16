@@ -101,7 +101,7 @@ WSL2 est limité à `memory=12GB`, avec `swap=8GB` (cf. `docs/wslconfig.example`
 |---|---|---|
 | postgres | 0,6 Go | `shared_buffers=128MB`, 5 bases |
 | kafka | 1 Go | heap JVM 512 Mo |
-| kafka-connect (Debezium) | 0,6 Go | Phase 1 |
+| kafka-connect (Debezium) | 0,6 Go | mesuré : 445 Mo (heap 384 Mo) |
 | minio | 0,5 Go | |
 | spark-master | 0,35 Go | `SPARK_DAEMON_MEMORY=256m` : il ne fait que coordonner |
 | spark-worker | **3 Go** | voir le calcul ci-dessous |
@@ -112,7 +112,7 @@ WSL2 est limité à `memory=12GB`, avec `swap=8GB` (cf. `docs/wslconfig.example`
 | prometheus | 0,3 Go | |
 | grafana | 0,25 Go | |
 | kafka-exporter | 0,1 Go | |
-| générateur IoT | 0,2 Go | |
+| iot-simulator + intervention-writer | 0,13 + 0,1 Go | mesuré : 22 Mo + 28 Mo |
 | **Total** | **≈ 11,0 Go** | |
 
 Profil `governance`, lancé seul avec postgres et minio : OpenMetadata (≈ 2,5 Go) + OpenSearch (≈ 1 Go, heap 512 Mo) + postgres + minio,
