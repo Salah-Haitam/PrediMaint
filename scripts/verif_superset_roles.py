@@ -59,4 +59,5 @@ for nom, code, autorise in tests:
     erreurs += not ok
     print(f"  {'OK ' if ok else 'KO '} {nom:50s} HTTP {code} ({'attendu : autorisé' if autorise else 'attendu : refusé'})")
 print(f"jeux de données visibles : {len(ds.get('result', []))}")
-sys.exit("ÉCHEC" if erreurs else 0)
+print("RÉSULTAT : OK, rôle Analyste en lecture seule" if not erreurs else f"RÉSULTAT : {erreurs} écart(s)")
+sys.exit(1 if erreurs else 0)

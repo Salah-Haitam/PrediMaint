@@ -30,3 +30,5 @@ Thumbs.db
 
 # --- Cahier des charges (document de l'enseignant) : hors du dépôt ---
 *.pdf
+# Sorties locales de la démonstration (journaux de make droit-oubli, contrôles)
+preuves/
