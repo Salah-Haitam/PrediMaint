@@ -1,0 +1,4 @@
+# Serveur MLflow et ses pilotes (PostgreSQL, S3/MinIO), versions figées
+mlflow==2.22.5
+psycopg2-binary==2.9.10
+boto3==1.35.99

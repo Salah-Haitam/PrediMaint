@@ -34,7 +34,7 @@
   - Worker : `SPARK_WORKER_MEMORY=2g` (2 executors × 1g), `SPARK_DAEMON_MEMORY=256m`, `mem_limit` à 3 Go.
   - Master : `SPARK_DAEMON_MEMORY=256m`, `mem_limit` à 0,35 Go.
   - `spark.executor.memory=1g`, pour l'application streaming comme pour chaque job batch.
-  - `spark.driver.memory=512m` pour les jobs batch lancés depuis Airflow. Le driver streaming tourne dans son propre conteneur de 1 Go.
+  - `spark.driver.memory=512m` pour les jobs batch lancés depuis Airflow. Le driver streaming tourne dans son propre conteneur de **1,5 Go** (heap 640m).
   - Calcul de la RAM réelle du worker :
 
 
@@ -154,7 +154,9 @@
   Les services de base (postgres, kafka, minio) n'ont pas de profil et démarrent toujours.
 - Une seule instance PostgreSQL 16 (`wal_level=logical`) avec les bases `maintenance`, `airflow`, `mlflow`, `superset` et
   `openmetadata`, chacune avec son utilisateur.
-- `mem_limit` sur chaque service ; **total ≤ 11 Go en `full`** (tableau dans `docs/architecture.md`).
+- `mem_limit` sur chaque service ; **total ≤ 11 Go en `full`** (tableau dans `docs/architecture.md`, ≈ 10,98 Go).
+  Le passage du driver streaming de 1 à 1,5 Go (Phase 2) est compensé par kafka 1 → 0,8 Go, iot-simulator 128 → 64 Mo,
+  intervention-writer 96 → 64 Mo, prometheus 0,3 → 0,25 Go et airflow 1,8 → 1,6 Go.
   WSL2 est configuré à `memory=12GB` et `swap=8GB` (`.wslconfig`).
 - Réglages pour économiser la RAM :
   - `AIRFLOW__WEBSERVER__WORKERS=1` ;
@@ -238,7 +240,7 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
 - [X]  Phase 1 : générateurs de données, CDC Debezium, Bronze
 - [X]  Phase 2 : Silver avec Great Expectations, quarantaine, pseudonymisation
 - [X]  Phase 3 : Gold (cube et KPI), démo du rejeu Kappa
-- [ ]  Phase 4 : features, MLlib (2 modèles), MLflow
+- [X]  Phase 4 : features, MLlib (2 modèles), MLflow
 - [ ]  Phase 5 : DAG Airflow de bout en bout
 - [ ]  Phase 6 : Superset, Grafana et Prometheus
 - [ ]  Phase 7 : gouvernance (OpenMetadata), RGPD, sécurité
@@ -445,6 +447,38 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
 - Problèmes : métaspace saturée (driver bloqué mais healthcheck vert) ; premier rejeu v2 sans aucune écriture (txnAppId sans
   version) — détails dans `docs/notes_rapport.md`.
 - Guide : `docs/guides/phase-3.md`.
+
+### Phase 4 (terminée)
+
+- Tâches :
+
+  | Tâche | Branche | Fait par | Relu par | État |
+  | --- | --- | --- | --- | --- |
+  | Features + modèle 1 | `phase-4-ml` | Haitam (avec assistant) — prévu : Chouaib IKTACHE | Rim ZAKI (après coup) | fusionné |
+  | Modèle 2 + comparaison | `phase-4-ml` | Haitam (avec assistant) — prévu : Rim ZAKI | Chouaib IKTACHE (après coup) | fusionné |
+  | MLflow + Model Registry | `phase-4-ml` | Haitam (avec assistant) | Chouaib IKTACHE (après coup) | fusionné |
+- Fait :
+
+  - `ml/features.py` → `gold/features_ml` (1 077 323 lignes, 3,05 % de positifs) : fenêtres `rowsBetween(-(n-1), 0)` uniquement,
+    moyennes mobiles, écarts-types, lags, tendance, z-score 7 j ; label = panne corrective dans ]t0, t0 + 24 h] ; `en_arret` exclu ;
+  - `ml/entrainement.py` : baseline (z-score d'un capteur), régression logistique, GBT ; split temporel train / validation / test
+    avec 1 jour d'embargo ; sous-échantillonnage + poids de classe ; seuil = F1 max sur la validation ; MLflow (params, métriques,
+    matrice de confusion, importances) ; Model Registry `predimaint_panne_24h`, alias `champion` (tag `seuil`) ;
+  - `ml/scoring.py` → `gold/predictions` (MERGE sur machine, heure, version du modèle) ;
+  - service `mlflow` (2.22.5, Postgres + artefacts MinIO via proxy, compte MinIO `mlflow_rw`) ; `scripts/env_update.sh` ;
+  - `make mlflow`, `ml-features`, `ml-train`, `ml-score`, `ml`, `verif-ml` ; guide `docs/guides/phase-4.md`.
+- Résultats (test) : baseline F1 0,607 / AUC 0,838 ; LR 0,764 / 0,926 ; **GBT champion 0,777 / 0,929**. AUC < 0,97 : pas de cas
+  difficiles ajoutés au générateur (effet des données synthétiques documenté dans `notes_rapport.md`).
+- Décisions :
+
+  - executors batch à **768 Mo** (`spark-defaults.conf`), streaming à 1 Go ; plafonds hors tas des executors et `MALLOC_ARENA_MAX=2`
+    (un executor de 1 Go occupait ≈ 1,5 Go, OOM-kill du worker pendant l'entraînement) ;
+  - spark-client à 1,5 Go (profil `tools`) ; le driver d'entraînement monte à ≈ 1,48 Go → **à surveiller dans Airflow (1,6 Go) en Phase 5** ;
+  - choix du champion sur le F1 de **validation** ; scoring des 7 derniers jours.
+- Problèmes : `Wrong FS` à l'enregistrement du modèle (`fs.defaultFS=s3a://mlflow`), `load_model` en échec sur S3A (chargement
+  en 3 étapes) — détails dans `docs/notes_rapport.md`.
+- Vérifié (`verif-ml`) : 0 différence au test anti-fuite, positifs 3,05 %, périodes disjointes, champion avec seuil, 390 prédictions.
+- Guide : `docs/guides/phase-4.md`.
 
 ### Règle de travail modifiée (16/12/2026, validée par Haitam)
 

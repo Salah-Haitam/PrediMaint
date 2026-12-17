@@ -488,3 +488,89 @@
 | Même piège côté Gold : après la suppression manuelle du checkpoint `gold_mesures_historique/v2`, les premiers MERGE (lots 0 à N, déjà « vus » lors du rejeu raté) ont été ignorés. Il manquait ≈ 330 000 relevés, détectés par `make verif-gold` | **Correction définitive** : `config.id_idempotence()` crée un identifiant aléatoire stocké **dans le dossier du checkpoint** (`_txn_app_id`). Nouveau checkpoint = nouvel identifiant ; redémarrage = même identifiant. Utilisé par Silver capteurs, la quarantaine CDC et le MERGE Gold. Les lignes Gold v2 incomplètes ont été supprimées et recalculées |
 | Driver streaming sans réponse (l'executor signale « Issue communicating with driver in heartbeater », puis `RpcTimeoutException` et un broadcast expiré après 300 s) : le tas de 512 Mo est saturé par l'historique de milliers de jobs gardé pour l'interface | `spark.ui.retainedJobs/Stages=200`, `retainedTasks=20000`, `spark.sql.ui.retainedExecutions=100`, rétention des requêtes streaming limitée ; tas du driver à 640 Mo (conteneur ≈ 1,3 Go sur 1,5 Go) |
 | Rattrapage de Gold : les 2 cœurs sont pris par le MERGE de l'historique (≈ 17 s par lot), ce qui ralentit les petits lots live | Accepté pendant le rattrapage, qui n'a lieu qu'une fois par version. `maxFilesPerTrigger=200` limite la taille des lots |
+
+## Phase 4 : features, MLlib (2 modèles + baseline), MLflow
+
+### 1. Question et étiquette
+- Une ligne = **une machine pendant une heure** (table `gold/features_ml`, calculée depuis `gold/mesures_horaires`).
+- Étiquette `label = 1` si une **panne corrective commence dans les 24 h qui suivent la fin de l'heure** (]t0, t0 + 24 h], avec
+  t0 = heure + 1 h). Résultat : 1 077 323 lignes, **3,05 % de positifs**.
+- Les heures où la machine est **en panne ou en réparation** (`en_arret = 1`, l'heure chevauche une intervention corrective) sont
+  exclues de l'entraînement et du scoring : prédire « panne » pendant une panne n'apprend rien (2 490 heures concernées).
+- Les 7 premiers jours de chaque machine sont aussi exclus (`nb_heures_passees ≥ 168`), car les fenêtres longues y sont incomplètes.
+
+### 2. Features sans fuite de données
+- Toutes les fenêtres sont du type `Window.partitionBy(machine).orderBy(heure).rowsBetween(-(n-1), 0)` : **l'heure courante et
+  le passé seulement**. Les lags utilisent `lag()`, jamais `lead()`.
+- Par capteur (température, vibration, pression, vitesse) : moyenne et écart-type de l'heure, moyennes mobiles 6 h et 24 h,
+  écart-type 24 h, lags 1 h et 3 h, tendance 6 h (heure − moyenne 6 h), **z-score sur 7 jours** (écart à la normale de la machine).
+  Plus : âge de la machine, heures depuis la dernière panne (calculées avec la **fin** des pannes passées), type de machine.
+- **Test anti-fuite** (`verif_ml.py`) : on recalcule les features en coupant les données au 15/03/2026 12:00 et on compare avec les
+  features calculées sur tout l'historique, pour cette heure. 0 différence sur 39 features × 100 machines : aucune feature ne
+  « voit » le futur.
+
+### 3. Découpage temporel et déséquilibre
+| Période | Dates | Lignes | Positifs |
+|---|---|---|---|
+| Train | → 31/05/2026 | 200 165 (après sous-échantillonnage) | 19 308 |
+| Validation | 02/06 → 31/08/2026 | 217 340 | 6 501 |
+| Test | 02/09 → 30/11/2026 | 214 803 | 6 769 |
+
+- **Pas de découpage aléatoire** : deux heures voisines d'une même machine se ressemblent beaucoup ; un tirage aléatoire mettrait
+  l'une en train et l'autre en test, et le score serait trop optimiste. On entraîne sur le passé et on évalue sur le futur, comme en
+  production.
+- Un jour d'**embargo** entre les périodes : l'étiquette regarde 24 h en avant, donc la dernière heure du train « connaît » le
+  premier jour de la validation.
+- Déséquilibre (3 % de positifs) : sous-échantillonnage des négatifs du train (30 %) **et** poids de classe (`weightCol`).
+  La validation et le test gardent la vraie proportion.
+- Le **seuil de décision** est celui qui maximise le F1 sur la validation. Le test ne sert qu'une fois, à la fin.
+
+### 4. Résultats (période de test)
+| Modèle | Seuil | AUC ROC | AUC PR | F1 | Précision | Rappel |
+|---|---|---|---|---|---|---|
+| Baseline : `vibration_mm_s_z_168h ≥ 2,71` | 2,71 | 0,838 | 0,473 | 0,607 | 0,660 | 0,562 |
+| Régression logistique | 0,844 | 0,926 | 0,785 | 0,764 | 0,817 | 0,717 |
+| **GBT (champion)** | 0,958 | 0,929 | 0,778 | **0,777** | 0,807 | 0,748 |
+
+- La baseline est choisie automatiquement : meilleure AUC de validation parmi « z-score 7 j de chaque capteur, dans un sens ou dans
+  l'autre ». Les deux modèles MLlib la battent nettement (F1 + 0,16 / + 0,17).
+- LR et GBT sont proches. Le GBT est choisi parce qu'il a le meilleur F1 **en validation** (0,772), pas en test.
+- Variables les plus utiles au GBT : z-score vibration (0,25), z-score pression (0,13), heures depuis la dernière panne (0,12),
+  z-score température (0,09). C'est cohérent avec le générateur, où une panne est précédée d'une dérive des capteurs.
+- Le seuil élevé du GBT (0,958) vient des poids de classe : les probabilités sont gonflées vers 1 ; seul le classement compte.
+- **Accuracy** (journalisée seulement pour comparaison) : un modèle qui répond toujours « pas de panne » obtient ≈ 97 %. C'est pour
+  ça qu'on juge sur l'AUC, le F1, le rappel et la précision.
+
+### 5. Données synthétiques : effet sur les scores
+- Les données viennent de notre générateur (`data_generator/modele.py`, seed 42) : les pannes y sont précédées d'une dégradation
+  progressive des capteurs, ou, pour 15 % d'entre elles (`PROBA_PANNE_SOUDAINE`), d'une dégradation de 1 à 6 h seulement, presque
+  invisible. Le bruit des capteurs suit des lois simples (gaussiennes) avec un cycle jour/nuit.
+- Conséquence : les scores sont **plus élevés que sur de vraies machines**. Les dégradations réelles sont plus variées, les capteurs
+  dérivent, les pannes ont des causes non mesurées, l'étiquetage des pannes par les techniciens est imparfait.
+- Le cahier de route prévoyait d'ajouter des cas difficiles si l'AUC dépassait 0,97. Elle est de **0,93** : les 15 % de pannes
+  quasi soudaines (difficiles à prévoir 24 h à l'avance), le bruit de mesure et le cycle jour/nuit suffisent à garder un problème
+  non trivial. Le générateur n'a
+  donc pas été modifié (et les données déjà rejouées dans Kafka restent valables).
+- À dire au jury : « 0,93 d'AUC sur des données synthétiques ne prouve pas qu'on ferait aussi bien en usine ; ça prouve que la chaîne
+  complète (features sans fuite, découpage temporel, choix du seuil, registre, scoring) fonctionne. »
+
+### 6. MLflow et Model Registry
+- Serveur `mlflow` (image `python:3.10.20-slim-bookworm` + mlflow 2.22.5, profils `orchestration` et `full`, 300 Mo) :
+  métadonnées dans **notre Postgres** (base `mlflow`), artefacts dans **MinIO** (`s3://mlflow/artifacts`).
+- Le serveur fait **proxy des artefacts** (`--serve-artifacts`) : les clients (Spark, Airflow) parlent seulement HTTP au serveur.
+  Seul le serveur a des identifiants MinIO, avec un compte dédié `mlflow_rw` limité au bucket `mlflow` (moindre privilège).
+- Chaque run journalise : paramètres, `seuil`, métriques `validation_*` et `test_*` (AUC, AUC PR, F1, précision, rappel, accuracy),
+  `matrice_confusion.json`, et pour le GBT `importance_variables.json/.csv`. Le modèle Spark est enregistré sous
+  `predimaint_panne_24h` ; le meilleur porte l'alias **`champion`** et les tags `seuil`, `algorithme`, `logic_version`.
+- Le scoring (`ml/scoring.py`) charge `models:/predimaint_panne_24h@champion` : changer de champion ne demande aucun changement de
+  code. Il écrit `gold/predictions` (machine, heure, site, probabilité, alerte oui/non, seuil, version du modèle) par MERGE sur
+  (machine, heure, version du modèle), donc relançable sans doublon.
+
+### Problèmes rencontrés (Phase 4)
+| Problème | Solution |
+|---|---|
+| `mlflow.spark.log_model` : « Wrong FS: s3a://… expected file:/// » | `fs.defaultFS = s3a://mlflow` dans la configuration Hadoop du job d'entraînement (`preparer_mlflow_spark`) |
+| `mlflow.spark.load_model` : « Cannot get relative path for URI file:///tmp/… » (copie d'un dossier local vers S3A par Hadoop 3.3.4) | Chargement en 3 étapes dans `scoring.py` : téléchargement de l'artefact du registre, copie fichier par fichier vers `s3a://mlflow/tmp/`, `PipelineModel.load()` |
+| **OOM-kill** : l'executor du **streaming** tué (code 137) quand le job d'entraînement tournait ; le worker montait à 2,97 / 3 Go. Un executor avec 1 Go de tas occupait en réalité ≈ 1,5 Go (métaspace, buffers directs Netty, arènes malloc) | Plafonds hors tas dans `spark-defaults.conf` (métaspace 320 Mo, code cache 96 Mo, mémoire directe 192 Mo, `preferDirectBufs=false`), `MALLOC_ARENA_MAX=2`, executors **batch à 768 Mo** (le streaming garde 1 Go). Pic du worker après correction : 2,86 / 3 Go, sans OOM |
+| Le driver batch de l'entraînement a atteint 1,48 Go (spark-client limité à 1 Go, tué) | spark-client à 1,5 Go (profil `tools`, hors budget `full`). **À surveiller en Phase 5** : ce driver tournera dans le conteneur Airflow (1,6 Go) |
+| GitPython affiche une erreur au démarrage de MLflow (pas de git dans l'image) | `GIT_PYTHON_REFRESH=quiet` |

@@ -90,6 +90,16 @@ make test-silver     # règles Great Expectations + pseudonymisation (test unita
 make verif-silver    # quarantaine ≈ 0,2 %, aucun doublon, aucune donnée personnelle en Silver
 ```
 
+Gold, rejeu et ML (Phases 3 et 4) :
+
+```bash
+make verif-gold     # cube, KPI et agrégats horaires cohérents avec Silver
+make replay          # incrémente LOGIC_VERSION et relit Kafka depuis l'offset 0
+make mlflow          # serveur MLflow (http://localhost:5000)
+make ml              # features -> baseline + régression logistique + GBT -> alias « champion » -> gold/predictions
+make verif-ml        # anti-fuite des features, découpage temporel, champion, table des prédictions
+```
+
 Un guide par phase, avec démonstration et questions du jury : `docs/guides/phase-N.md`.
 
 Sans `make`, `scripts/compose.sh` remplace `docker compose`. Il passe `.env` et `docker/versions.env` :
@@ -106,6 +116,7 @@ Sans `make`, `scripts/compose.sh` remplace `docker compose`. Il passe `.env` et 
 | Console MinIO | http://localhost:9001 | `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` (`.env`) |
 | Spark master | http://localhost:8180 | — |
 | Spark worker | http://localhost:8181 | — |
+| MLflow | http://localhost:5000 | — (accès local uniquement) |
 | PostgreSQL | `localhost:5432` | `POSTGRES_USER` / `POSTGRES_PASSWORD` |
 | Kafka (depuis l'hôte) | `localhost:29092` | — |
 
