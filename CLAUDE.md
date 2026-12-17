@@ -168,7 +168,8 @@
   Plus tard : connecteur Debezium, initialisation d'Airflow et de Superset. Détail des tâches d'init : topics Kafka (avec leur rétention), buckets et politiques MinIO, connecteur Debezium, initialisation d'Airflow et de Superset.
 - `Makefile` avec `SHELL := bash` (Git Bash sous Windows), sans aucune commande propre à cmd ou PowerShell.
   Cibles : `up`, `up-full`, `init`, `generate-data`, `demo`, `replay`, `down`, `clean`, `governance`, `demo-governance`
-  (plus `generate-history`, `load-history`, `simulator`, `simulator-stop`, `kafka-offsets`, `kafka-sample`, `check`, `smoke`).
+  (plus `generate-history`, `load-history`, `simulator`, `simulator-stop`, `kafka-offsets`, `kafka-sample`, `check`, `smoke`,
+  `droit-oubli`, `verif-acces`, `verif-roles`, `verif-governance`).
 - `.gitattributes` : `*.sh text eol=lf`.
 
 ## 9. Structure du dépôt
@@ -245,7 +246,7 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
 - [X]  Phase 4 : features, MLlib (2 modèles), MLflow
 - [X]  Phase 5 : DAG Airflow de bout en bout
 - [X]  Phase 6 : Superset, Grafana et Prometheus
-- [ ]  Phase 7 : gouvernance (OpenMetadata), RGPD, sécurité
+- [X]  Phase 7 : gouvernance (OpenMetadata), RGPD, sécurité
 - [ ]  Phase 8 : README, `make demo`, notes pour le rapport et les slides
 
 ## 12. Règles de travail
@@ -551,6 +552,46 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
     grafana 74 Mo, prometheus 31 Mo, kafka-exporter 9 Mo.
 - Limite : rendu visuel des graphiques Superset non vérifié dans un navigateur par l'assistant (requêtes vérifiées par l'API).
 - Guide : `docs/guides/phase-6.md`.
+
+### Phase 7 (terminée)
+
+- Tâches :
+
+  | Tâche | Branche | Fait par | Relu par | État |
+  | --- | --- | --- | --- | --- |
+  | OpenMetadata | `phase-7-gouvernance` | Haitam SALAH-EDDINE (avec assistant) | Chouaib IKTACHE (après coup) | fusionné |
+  | Droit à l'oubli | `phase-7-gouvernance` | Haitam (avec assistant) — prévu : Rim ZAKI | Haitam SALAH-EDDINE | fusionné |
+  | Rôles et accès | `phase-7-gouvernance` | Haitam (avec assistant) — prévu : Chouaib IKTACHE | Haitam SALAH-EDDINE | fusionné |
+- Fait :
+
+  - droit à l'oubli : registre `droits_oubli` (base `maintenance`, hors CDC, respecté par `charger_maintenance.py` et
+    `service_pannes_live.py`) ; `scripts/droit_oubli.sh` (Postgres → CDC → arrêt du streaming → `governance/droit_oubli.py`
+    attendre / effacer / verifier → redémarrage → tombstone et compaction Kafka) ; `make droit-oubli T=<id>` ;
+  - `superset/roles.py` (rôle Analyste en lecture seule, sans SQL Lab, utilisateur `analyste`) ; `scripts/verif_superset_roles.py`
+    (`make verif-roles`) ; `scripts/verif_acces_minio.sh` (`make verif-acces`, 18 cas) ; `governance/registre_rgpd.md` ;
+  - OpenMetadata 1.6.8 (profil `governance` : opensearch, openmetadata-migrate, openmetadata-server ; `om-ingestion` en `tools`,
+    image allégée `docker/openmetadata/`) ; `governance/demo_openmetadata.py`, `governance/verif_openmetadata.py` ;
+    `scripts/governance.sh` ; cibles `governance`, `demo-governance`, `verif-governance` ; `up-full` arrête OpenMetadata ;
+  - `.env.example` : `SUPERSET_ANALYSTE_PASSWORD`, `OPENMETADATA_FERNET_KEY`, `OPENMETADATA_ADMIN_PASSWORD`
+    (`env_update.sh` sait générer une clé Fernet et un mot de passe « complexe ») ; guide `docs/guides/phase-7.md`.
+- Décisions :
+
+  - **connecteur Delta Lake natif retenu** (configuration storage S3, delta-rs) ; plan B non nécessaire ; colonnes lues dans le
+    schéma Delta (le client d'origine lisait toute la table) ; base source cataloguée par le connecteur PostgreSQL ;
+  - lignage, tags, glossaire, descriptions et équipes propriétaires par l'API REST (idempotent) ; topics Kafka non catalogués ;
+  - opensearch 1 → 1,25 Go (saturé) ; budget governance 4,65 Go (mesuré ≈ 2,6 Go) ;
+  - Bronze garde les tombstones (clé seule) pour rester une copie exacte des offsets Kafka.
+- Problèmes : tombstone effacé de Bronze (réingéré, job corrigé) ; dépendances `keyring`/`jaraco` et `pandas` de l'ingestion
+  OpenMetadata ; dernier bloc de `roles.py` non exécuté par `superset shell` — détails dans `docs/notes_rapport.md`.
+- Vérifié :
+
+  - `make droit-oubli T=7` : 0 valeur personnelle (email, matricule, hash) dans Bronze/Silver/Gold, time travel impossible,
+    compaction Kafka (2 tombstones restants), chargeur « 23 techniciens (1 effacé) » ; contrôle positif sur le no 8 ;
+  - `verif-bronze`, `verif-silver`, `verif-gold` OK après effacement ; `verif-roles` 6/6 ; `verif-acces` 18/18 ;
+  - `verif-governance` OK (23 tables Delta, 5 Postgres, tags PII, glossaire, propriétaires, lignage) ; démo relancée 2 fois ;
+  - retour au profil `full` : 15 services `healthy`, streaming reparti des checkpoints.
+- Limite : interface web d'OpenMetadata non vérifiée dans un navigateur par l'assistant (contrôles par l'API).
+- Guide : `docs/guides/phase-7.md`.
 
 ### Règle de travail modifiée (16/12/2026, validée par Haitam)
 

@@ -263,6 +263,11 @@ services:
         required: false
       minio:
         condition: service_healthy
+    volumes:                         # volumes communs + governance/ (droit à l'oubli)
+      - ./spark_jobs:/opt/spark_jobs:ro
+      - ./quality:/opt/quality:ro
+      - ./data:/data:ro
+      - ./governance:/opt/governance:ro
     mem_limit: 1536m                 # driver batch : GBT + MLflow + pandas (> 1 Go mesuré)
     restart: "no"
 
@@ -424,6 +429,7 @@ services:
       SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY}
       SUPERSET_DB_PASSWORD: ${SUPERSET_DB_PASSWORD}
       SUPERSET_ADMIN_PASSWORD: ${SUPERSET_ADMIN_PASSWORD}
+      SUPERSET_ANALYSTE_PASSWORD: ${SUPERSET_ANALYSTE_PASSWORD}
       BI_RO_ACCESS_KEY: ${MINIO_BI_RO_USER}
       BI_RO_SECRET_KEY: ${MINIO_BI_RO_PASSWORD}
       MALLOC_ARENA_MAX: "2"
@@ -621,6 +627,106 @@ services:
     mem_limit: 768m
     restart: "no"
 
+  # ===========================================================================
+  # PROFIL governance : catalogue OpenMetadata (Phase 7) — JAMAIS avec full
+  #   budget : opensearch 1,25 Go + serveur 1,5 Go + ingestion 1 Go (à la demande)
+  #            + postgres 0,4 + minio 0,5 ≈ 4,65 Go < 6 Go (kafka arrêté pendant la démo)
+  # ===========================================================================
+  opensearch:
+    image: ${OPENSEARCH_IMAGE}
+    profiles: ["governance"]
+    environment:
+      discovery.type: single-node
+      OPENSEARCH_JAVA_OPTS: "-Xms512m -Xmx512m"   # tas réduit (version allégée)
+      DISABLE_SECURITY_PLUGIN: "true"              # réseau Docker interne, port non publié
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+    volumes:
+      - opensearch_data:/usr/share/opensearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9200/_cluster/health | grep -qv '\"status\":\"red\"'"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 30s
+    mem_limit: 1280m                  # tas 512 Mo + hors tas (Lucene, mmap) : 1 Go saturé (mesuré)
+    restart: unless-stopped
+
+  # Variables communes au serveur et à sa migration (base dans NOTRE Postgres)
+  openmetadata-migrate:
+    image: ${OPENMETADATA_SERVER_IMAGE}
+    profiles: ["governance"]
+    command: ["./bootstrap/openmetadata-ops.sh", "migrate"]
+    environment: &om-env
+      OPENMETADATA_CLUSTER_NAME: predimaint
+      SERVER_HOST_API_URL: http://openmetadata-server:8585/api
+      AUTHENTICATION_PROVIDER: basic
+      AUTHORIZER_ADMIN_PRINCIPALS: "[admin]"
+      AUTHORIZER_PRINCIPAL_DOMAIN: predimaint.local
+      DB_DRIVER_CLASS: org.postgresql.Driver
+      DB_SCHEME: postgresql
+      DB_PARAMS: "allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=UTC"
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USER: openmetadata
+      DB_USER_PASSWORD: ${OPENMETADATA_DB_PASSWORD}
+      OM_DATABASE: openmetadata
+      SEARCH_TYPE: opensearch
+      ELASTICSEARCH_HOST: opensearch
+      ELASTICSEARCH_PORT: "9200"
+      ELASTICSEARCH_SCHEME: http
+      PIPELINE_SERVICE_CLIENT_ENABLED: "false"   # pas d'Airflow pour OpenMetadata : ingestion à la demande
+      FERNET_KEY: ${OPENMETADATA_FERNET_KEY}     # chiffre les identifiants des services (MinIO)
+      OPENMETADATA_HEAP_OPTS: "-Xms256m -Xmx512m"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      opensearch:
+        condition: service_healthy
+    mem_limit: 1g
+    restart: "no"
+
+  openmetadata-server:
+    image: ${OPENMETADATA_SERVER_IMAGE}
+    profiles: ["governance"]
+    environment:
+      <<: *om-env
+      OPENMETADATA_HEAP_OPTS: "-Xms512m -Xmx1g"
+    ports:
+      - "127.0.0.1:8585:8585"        # interface et API REST
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:8586/healthcheck || curl -sf http://localhost:8586/healthcheck"]
+      interval: 20s
+      timeout: 10s
+      retries: 30
+      start_period: 60s
+    depends_on:
+      openmetadata-migrate:
+        condition: service_completed_successfully
+    mem_limit: 1536m
+    restart: unless-stopped
+
+  # Ingestion à la demande (make demo-governance) : connecteur Delta Lake natif (storage S3)
+  # + script de démo (tags PII, glossaire, descriptions, propriétaires, lignage)
+  om-ingestion:
+    image: ${OPENMETADATA_INGESTION_IMAGE}
+    build:
+      context: ./docker/openmetadata
+      args:
+        GENERATOR_BASE_IMAGE: ${GENERATOR_BASE_IMAGE}
+        OPENMETADATA_INGESTION_PIP: ${OPENMETADATA_INGESTION_PIP}
+    profiles: ["tools"]
+    environment:
+      OM_URL: http://openmetadata-server:8585/api
+      OM_ADMIN_EMAIL: admin@predimaint.local
+      OPENMETADATA_ADMIN_PASSWORD: ${OPENMETADATA_ADMIN_PASSWORD}
+      MAINTENANCE_DB_PASSWORD: ${MAINTENANCE_DB_PASSWORD}   # lecture des métadonnées de la base source
+      MINIO_SPARK_RW_USER: ${MINIO_SPARK_RW_USER}
+      MINIO_SPARK_RW_PASSWORD: ${MINIO_SPARK_RW_PASSWORD}
+    volumes:
+      - ./governance:/gouvernance:ro
+    mem_limit: 1g
+    restart: "no"
+
 volumes:
   pg_data:
   airflow_logs:
@@ -628,3 +734,4 @@ volumes:
   grafana_data:
   kafka_data:
   minio_data:
+  opensearch_data:

@@ -60,6 +60,15 @@ CREATE TABLE IF NOT EXISTS interventions (
 );
 CREATE INDEX IF NOT EXISTS idx_interventions_machine ON interventions (machine_id, date_debut);
 
+-- Registre des effacements (droit à l'oubli, RGPD art. 17) : SEULEMENT l'identifiant technique et
+-- la date, aucune donnée personnelle. Les chargeurs (charger_maintenance.py, service_pannes_live.py)
+-- le consultent pour ne JAMAIS recréer ni réaffecter un technicien effacé.
+-- Table hors publication : elle n'est pas capturée par Debezium.
+CREATE TABLE IF NOT EXISTS droits_oubli (
+    technicien_id    INTEGER PRIMARY KEY,
+    date_effacement  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- Publication logique lue par Debezium (plugin pgoutput).
 -- Créée ici par le propriétaire des tables : le compte debezium n'a besoin
 -- d'aucun droit de création (publication.autocreate.mode = disabled).

@@ -14,7 +14,11 @@ while IFS= read -r ligne; do
   cle=${ligne%%=*}
   grep -q "^${cle}=" .env && continue
   valeur=${ligne#*=}
-  case "$valeur" in change_me_*) valeur=$(openssl rand -hex 16) ;; esac
+  case "$valeur" in
+    change_me_fernet_*)   valeur=$(openssl rand -base64 32 | tr '+/' '-_') ;;   # clé Fernet (32 octets, base64 url)
+    change_me_complexe_*) valeur="$(openssl rand -hex 12)Aa1@" ;;               # politique : maj., min., chiffre, spécial
+    change_me_*)          valeur=$(openssl rand -hex 16) ;;
+  esac
   printf '%s=%s\n' "$cle" "$valeur" >> .env
   echo "  + $cle"
   ajoutees=$((ajoutees + 1))

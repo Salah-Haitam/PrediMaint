@@ -18,7 +18,8 @@ COMPOSE := docker compose --env-file .env --env-file docker/versions.env
         kafka-offsets kafka-sample demo replay governance demo-governance \
         ingestion streaming cdc-register cdc-status cdc-reset verif-bronze test-silver verif-silver spark-job \
         replay-rapport gold-cube verif-gold mlflow ml-features ml-train ml-score ml verif-ml \
-        qualite airflow airflow-run airflow-status viz superset-dashboard superset-export grafana-dashboard metriques
+        qualite airflow airflow-run airflow-status viz superset-dashboard superset-export grafana-dashboard metriques \
+        droit-oubli verif-acces verif-roles verif-governance
 
 # Lance un script PySpark ponctuel sur le cluster (ex. make spark-job JOB=tests/verif_bronze.py).
 # --no-deps : le cluster doit déjà tourner (make up) ; sans cette option, « compose run » peut
@@ -53,7 +54,8 @@ up: check-env ## Démarre la base (Postgres, Kafka, MinIO, init) + Spark
 	$(COMPOSE) --profile processing up -d --build
 	$(COMPOSE) --profile processing ps
 
-up-full: check-env ## Démarre tout le profil full (hors gouvernance)
+up-full: check-env ## Démarre tout le profil full (hors gouvernance, arrêtée d'abord)
+	$(COMPOSE) --profile governance stop openmetadata-server opensearch
 	$(COMPOSE) --profile full up -d --build
 	$(COMPOSE) --profile full ps
 
@@ -207,11 +209,27 @@ grafana-dashboard: ## Régénère le JSON du tableau de bord Grafana (monitoring
 metriques: check-env ## Aperçu des métriques Prometheus (cibles et quelques séries)
 	@curl -s http://localhost:9090/api/v1/targets | python -c "import json,sys; [print(t['labels']['job'], t['health']) for t in json.load(sys.stdin)['data']['activeTargets']]"
 
+droit-oubli: check-env ## Droit à l'oubli d'un technicien, de bout en bout (make droit-oubli T=7)
+	@test -n "$(T)" || { echo "usage : make droit-oubli T=<technicien_id>"; exit 1; }
+	bash scripts/droit_oubli.sh $(T)
+
+verif-acces: check-env ## Matrice des droits MinIO (spark_rw, bi_ro, mlflow_rw)
+	bash scripts/verif_acces_minio.sh
+
+verif-roles: check-env ## Rôle Superset Analyste : lecture OK, écriture et SQL Lab refusés
+	python scripts/verif_superset_roles.py
+
 demo: ## (Phase 8) Démonstration de bout en bout
 	@echo "À venir en Phase 8."
 
-governance: ## (Phase 7) Démarre OpenMetadata (profil governance)
-	@echo "À venir en Phase 7."
+governance: check-env ## Démarre OpenMetadata (profil governance) après avoir arrêté full
+	bash scripts/governance.sh
 
-demo-governance: ## (Phase 7) Charge les métadonnées de démo dans OpenMetadata
-	@echo "À venir en Phase 7."
+OM_RUN = MSYS_NO_PATHCONV=1 $(COMPOSE) --profile governance --profile tools run --rm --no-deps -T om-ingestion
+
+demo-governance: check-env ## Catalogue : ingestion Delta Lake + Postgres, tags PII, glossaire, propriétaires, lignage
+	$(COMPOSE) --profile tools build om-ingestion
+	$(OM_RUN) python /gouvernance/demo_openmetadata.py
+
+verif-governance: check-env ## Test : tables, colonnes, tags PII, glossaire, propriétaires et lignage dans OpenMetadata
+	$(OM_RUN) python /gouvernance/verif_openmetadata.py

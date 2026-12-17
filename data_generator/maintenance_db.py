@@ -125,3 +125,20 @@ SQL_INSERT_INTERVENTION = (
     f"VALUES ({', '.join('%(' + c + ')s' for c in COLONNES_INTERVENTION)}) "
     "ON CONFLICT (code_intervention) DO NOTHING"          # idempotence
 )
+
+
+def techniciens_effaces(cur) -> set[int]:
+    """Identifiants des techniciens effacés (droit à l'oubli) : à ne jamais recréer ni réaffecter."""
+    try:
+        cur.execute("SELECT technicien_id FROM droits_oubli")
+        return {r[0] for r in cur.fetchall()}
+    except Exception:          # table absente (base pas encore initialisée)
+        cur.connection.rollback()
+        return set()
+
+
+def sans_effaces(intervention: dict, effaces: set[int]) -> dict:
+    """Une intervention ne pointe jamais vers un technicien effacé (technicien_id -> NULL)."""
+    if intervention["technicien_id"] in effaces:
+        intervention["technicien_id"] = None
+    return intervention

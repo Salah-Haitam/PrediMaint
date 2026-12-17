@@ -86,11 +86,11 @@ et reconstruit Silver et Gold.
 |---|---|---|
 | *(aucun : toujours lancés)* | postgres, kafka, minio, init-kafka, init-minio | 0 |
 | `processing` | spark-master, spark-worker | 0 |
-| `tools` | spark-client (spark-submit à la demande), generator (historique) | 0-1 |
+| `tools` | spark-client (spark-submit à la demande), generator (historique), om-ingestion (catalogue, à la demande) | 0-1, 7 |
 | `ingestion` | iot-simulator ; kafka-connect (Debezium, Chouaib) | 1 |
 | `orchestration` | airflow, mlflow | 5 |
 | `viz` | superset, prometheus, grafana, kafka-exporter | 6 |
-| `governance` | openmetadata, opensearch (**exclu de `full`**) | 7 |
+| `governance` | opensearch, openmetadata-migrate, openmetadata-server (**exclu de `full`**) | 7 |
 | `full` | tout sauf `governance` et `tools` | — |
 
 ## 3. Budget mémoire du profil `full` (≤ 11 Go)
@@ -166,8 +166,16 @@ Les limites de superset, grafana et kafka-exporter ont été vérifiées par mes
 Pendant le DAG, il faut ajouter ≈ 1,3 Go (driver d'entraînement dans Airflow, pic mesuré à 1,76 Go) et ≈ 1 Go (executor batch).
 Le pire cas est donc d'environ 8,2 Go, sous les 11,68 GiB visibles par Docker.
 
-Profil `governance`, lancé seul avec postgres et minio : OpenMetadata (≈ 2,5 Go) + OpenSearch (≈ 1 Go, heap 512 Mo) + postgres + minio,
-soit environ 4,6 Go, sous la barre des 6 Go.
+Profil `governance` (Phase 7), lancé seul avec postgres et minio (`make governance` arrête d'abord `full`) :
+
+| Service | `mem_limit` | Mesuré (17/12/2026) |
+|---|---|---|
+| openmetadata-server (tas 512 Mo – 1 Go) | 1,5 Go | 856 Mo |
+| opensearch (tas 512 Mo) | 1,25 Go (1 Go saturé) | 983 Mo |
+| om-ingestion (à la demande, connecteurs Delta Lake et PostgreSQL) | 1 Go | 266 Mo |
+| postgres | 0,4 Go | 141 Mo |
+| minio | 0,5 Go | 396 Mo |
+| **Total** | **4,65 Go** (< 6 Go) | **≈ 2,6 Go** |
 
 Mesure réelle au repos en Phase 0 (`docker stats`) :
 
