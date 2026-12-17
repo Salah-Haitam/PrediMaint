@@ -100,6 +100,15 @@ make ml              # features -> baseline + régression logistique + GBT -> al
 make verif-ml        # anti-fuite des features, découpage temporel, champion, table des prédictions
 ```
 
+Orchestration (Phase 5) : le streaming tourne en continu ; Airflow lance chaque nuit le batch.
+
+```bash
+make airflow         # Airflow + MLflow (http://localhost:8080, compte admin / AIRFLOW_ADMIN_PASSWORD)
+make airflow-run     # active le DAG predimaint_pipeline et lance une exécution (≈ 25 min)
+make airflow-status  # état des exécutions
+make qualite         # la première tâche du DAG, seule : contrôles Great Expectations sur Silver et Gold
+```
+
 Un guide par phase, avec démonstration et questions du jury : `docs/guides/phase-N.md`.
 
 Sans `make`, `scripts/compose.sh` remplace `docker compose`. Il passe `.env` et `docker/versions.env` :
@@ -117,6 +126,7 @@ Sans `make`, `scripts/compose.sh` remplace `docker compose`. Il passe `.env` et 
 | Spark master | http://localhost:8180 | — |
 | Spark worker | http://localhost:8181 | — |
 | MLflow | http://localhost:5000 | — (accès local uniquement) |
+| Airflow | http://localhost:8080 | `admin` / `AIRFLOW_ADMIN_PASSWORD` (`.env`) |
 | PostgreSQL | `localhost:5432` | `POSTGRES_USER` / `POSTGRES_PASSWORD` |
 | Kafka (depuis l'hôte) | `localhost:29092` | — |
 

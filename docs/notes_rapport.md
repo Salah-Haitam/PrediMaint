@@ -574,3 +574,63 @@
 | **OOM-kill** : l'executor du **streaming** tué (code 137) quand le job d'entraînement tournait ; le worker montait à 2,97 / 3 Go. Un executor avec 1 Go de tas occupait en réalité ≈ 1,5 Go (métaspace, buffers directs Netty, arènes malloc) | Plafonds hors tas dans `spark-defaults.conf` (métaspace 320 Mo, code cache 96 Mo, mémoire directe 192 Mo, `preferDirectBufs=false`), `MALLOC_ARENA_MAX=2`, executors **batch à 768 Mo** (le streaming garde 1 Go). Pic du worker après correction : 2,86 / 3 Go, sans OOM |
 | Le driver batch de l'entraînement a atteint 1,48 Go (spark-client limité à 1 Go, tué) | spark-client à 1,5 Go (profil `tools`, hors budget `full`). **À surveiller en Phase 5** : ce driver tournera dans le conteneur Airflow (1,6 Go) |
 | GitPython affiche une erreur au démarrage de MLflow (pas de git dans l'image) | `GIT_PYTHON_REFRESH=quiet` |
+
+## Phase 5 : orchestration Airflow
+
+### 1. Option A : spark-submit depuis l'image Airflow
+- Image `maintenance/airflow:2.10.5-spark3.5.10` (base `apache/airflow:2.10.5-python3.10`, construite depuis `docker/airflow/`) :
+  - Java 17 (`openjdk-17-jre-headless`, la même version que l'image Spark) ;
+  - pyspark 3.5.10 et les **mêmes jars** (Delta 3.3.3, hadoop-aws 3.3.4, SDK AWS, Kafka) ;
+  - le même `spark-defaults.conf` ;
+  - toutes les versions viennent de `docker/versions.env`.
+- Les dépendances des jobs (pyspark, Great Expectations, MLflow, numpy, pandas) sont installées dans un **venv séparé**
+  (`/opt/venv-spark`), à partir du même `docker/spark/requirements.txt` que l'image Spark :
+  - pas de conflit possible avec les dépendances d'Airflow, qui a ses propres contraintes de versions ;
+  - le driver et les executors ont exactement les mêmes bibliothèques.
+- Le driver d'un job batch tourne **dans le conteneur Airflow**. Le mode cluster du gestionnaire standalone ne prend pas en charge les
+  applications Python.
+
+### 2. Un seul conteneur Airflow (scheduler + webserver)
+- LocalExecutor : le scheduler exécute lui-même les tâches. Pas de Celery ni de Redis.
+- `demarrer.sh` :
+  - migration de la base ;
+  - compte admin, créé une seule fois avec le mot de passe de `.env` ;
+  - scheduler et webserver lancés côte à côte ; si l'un s'arrête, le conteneur s'arrête et Docker le relance.
+- Clé Fernet **dérivée** d'un secret de `.env` (SHA-256 encodé en base64) : `make env` génère des secrets hexadécimaux, alors
+  qu'une clé Fernet doit faire 32 octets encodés en base64.
+- Réglages mémoire :
+  - `PARALLELISM=1`, donc un seul processus worker ;
+  - `--skip-serve-logs`, inutile quand les tâches tournent dans le même conteneur que le webserver ;
+  - pas de rotation des workers gunicorn ;
+  - 1 worker webserver.
+
+### 3. Le DAG `predimaint_pipeline`
+- `controles_qualite → gold_cube → features → entrainement → evaluation → enregistrement → scoring`.
+- Exécution tous les jours à 03:00 UTC (`CronTriggerTimetable`), avec `catchup=False`, `max_active_runs=1` et `max_active_tasks=1`.
+- Reprises : 2 par tâche, à 3 minutes d'intervalle. Le contrôle qualité n'en a qu'une, car une donnée fausse ne se corrige pas en
+  réessayant.
+- **Contrôles qualité batch** (Great Expectations, `qualite/controles_lot.py`) :
+  - ils valident des **tables**, et non plus des lignes : unicité d'`event_id` sur 7 jours, colonnes obligatoires, moyennes
+    horaires dans les plages physiques ;
+  - taux de quarantaine ≤ 1 % ;
+  - dernière écriture en Silver de moins de 6 h, ce qui prouve que le streaming tourne ;
+  - si un contrôle échoue, ni le cube ni le modèle ne sont recalculés.
+- **Évaluation et enregistrement séparés** de l'entraînement (`ml/registre.py`) :
+  - chaque run MLflow porte le tag `lot = run_id` du DAG ;
+  - la tâche `evaluation` choisit le meilleur modèle du lot (F1 de validation) et applique 3 règles :
+    1. AUC de test ≥ 0,80 ;
+    2. F1 de test supérieur à celui de la baseline ;
+    3. F1 de validation au moins égal à celui du champion actuel, à 0,01 près ;
+  - la décision passe à `enregistrement` par **XCom** (dernière ligne affichée, en JSON) ;
+  - si elle est négative, la version est enregistrée **sans** l'alias `champion`, avec le tag `statut=non_promu` : la production ne
+    change pas.
+- Le **streaming reste hors d'Airflow** : c'est un service permanent, géré par Docker (healthcheck, chien de garde). Airflow
+  orchestre des tâches qui se terminent.
+
+### Problèmes rencontrés (Phase 5)
+| Problème | Solution |
+|---|---|
+| Réactiver le DAG fait créer par le scheduler l'exécution de la dernière échéance (03:00), **en plus** de l'exécution déclenchée à la main : le DAG tournait deux fois | `scripts/airflow_run.sh` (`make airflow-run`) : on réactive, on attend quelques secondes, et on ne déclenche à la main que si aucune exécution n'a démarré |
+| `docker compose up --build airflow` a aussi reconstruit l'image Spark et **recréé spark-master** : l'application streaming a perdu son master | Son chien de garde l'a relancée en 3 minutes, sans perte (checkpoints). `make airflow` construit maintenant seulement l'image Airflow, puis lance `up` sans `--build` |
+| Driver d'entraînement **OOM-kill** (code -9) dans le conteneur Airflow limité à 1,6 Go | Mesures : Airflow ≈ 650 Mo + driver ≈ 1,2 Go. Limite à 2,1 Go, compensée ailleurs (cf. `docs/architecture.md` §3) ; total `full` inchangé (10,98 Go) |
+| Mes premières boucles de surveillance appelaient la CLI `airflow` **dans** le conteneur (≈ 150 Mo par appel) : elles ajoutaient elles-mêmes de la pression mémoire | Surveillance par les compteurs du cgroup (`memory.stat`, `memory.peak`, `memory.events`) et par les fichiers de logs |
