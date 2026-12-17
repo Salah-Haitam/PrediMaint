@@ -714,3 +714,89 @@
 | Aucun lag visible avec `kafka_consumergroup_lag` : Spark ne valide pas ses offsets dans Kafka | Listener Spark qui publie `maxOffsetsBehindLatest` (décrit plus haut) |
 | `docker compose up` sur un sous-ensemble de services peut recréer des conteneurs déjà lancés (postgres, spark-master) | Nouveaux services démarrés avec `up -d --no-deps` ; le streaming est seulement redémarré (`docker restart`) pour charger le listener |
 | Git Bash réécrit les chemins `/app/...` passés à `docker exec` | `MSYS_NO_PATHCONV=1` (aussi dans les cibles du Makefile) |
+
+## Phase 7 : gouvernance, RGPD et sécurité
+
+### 1. Droit à l'oubli de bout en bout (`make droit-oubli T=<id>`)
+
+Une architecture Kappa garde tout : le journal Kafka, l'archive Bronze et l'historique des versions Delta (time travel).
+Effacer une personne demande donc d'agir à **chaque** endroit où elle a pu être copiée :
+
+| Endroit | Mécanisme | Qui le fait |
+|---|---|---|
+| Postgres (source) | `DELETE` + registre `droits_oubli` | `scripts/droit_oubli.sh` |
+| Kafka (topic CDC compacté) | événement `d` + **tombstone** de Debezium, puis **compaction** | Debezium + Kafka |
+| Silver, Gold (version courante) | MERGE `whenMatchedDelete` sur le tombstone, cube recalculé | application streaming |
+| Bronze, anciennes `logic_version` | `DELETE` explicite | `governance/droit_oubli.py` |
+| Anciennes versions Delta | `VACUUM RETAIN 0 HOURS` | `governance/droit_oubli.py` |
+
+- **Registre `droits_oubli`** : sans lui, le chargeur idempotent (`charger_maintenance.py`, relancé à chaque `up`) aurait
+  **recréé** le technicien effacé, et le service de pannes live aurait pu lui affecter une nouvelle intervention. Le registre ne
+  contient que l'identifiant et la date ; il n'est pas dans la publication Debezium.
+- **Fenêtre de maintenance** : `VACUUM RETAIN 0 HOURS` est interdit par défaut par Delta (`retentionDurationCheck`), car il
+  supprime les fichiers que lit peut-être un lecteur en cours. On le désactive pour la seule session du job, **application
+  streaming arrêtée**, et seulement sur les 3 tables qui contenaient la personne. Le streaming repart ensuite de ses checkpoints.
+- **Vérification** : les identifiants personnels (email, matricule) et la forme pseudonymisée (HMAC du matricule) sont lus
+  **avant** la suppression, gardés en mémoire (jamais affichés ni écrits), puis recherchés dans toutes les colonnes de Bronze, Silver
+  et Gold. Le time travel vers la version 0 doit échouer (fichiers supprimés). Un **contrôle positif** sur un technicien non effacé
+  (no 8) trouve bien 2 lignes Bronze, 1 Silver et 1 Gold : le test est capable de détecter une fuite.
+- **Kafka** : avec `segment.ms` = 1 min, le segment qui contient les anciens enregistrements doit d'abord être fermé. Le script envoie
+  un tombstone explicite (qui fait « rouler » le segment), puis attend que la compaction ne laisse plus que des tombstones pour la clé.
+
+Résultat (technicien 7, 17/12/2026) : 114 interventions détachées (`technicien_id` NULL), 4 lignes Bronze supprimées,
+propagation CDC → Silver/Gold en ≈ 2 min 30, 0 valeur personnelle restante, time travel impossible, 2 tombstones seulement dans
+le topic après compaction. Le chargeur relancé indique « 23 techniciens (1 effacé) ».
+
+Limites : `technicien_id` reste dans l'historique brut des interventions (clé technique qui ne pointe plus vers personne) ;
+`VACUUM RETAIN 0` supprime aussi le time travel des autres lignes des 3 tables ; les tombstones restent `delete.retention.ms`.
+
+### 2. Rôles Superset et droits MinIO
+
+- `superset/roles.py`, exécuté à chaque démarrage : rôle **Analyste** = permissions du rôle Gamma **sans** les actions d'écriture,
+  plus l'accès explicite aux 4 jeux de données Gold ; pas de SQL Lab (pas de requête libre sur Gold).
+  `make verif-roles` : lecture du tableau de bord et des données (200), création de graphique, modification du tableau de bord et
+  SQL Lab refusés (403).
+- `make verif-acces` : 18 cas (3 comptes × 6 buckets, lecture et écriture réelles avec un fichier sonde) ; tout est conforme.
+
+### 3. OpenMetadata (profil `governance`)
+
+- Version **1.6.8** (serveur) avec **notre Postgres** (base `openmetadata`) et OpenSearch 2.18 (tas 512 Mo) ;
+  `PIPELINE_SERVICE_CLIENT_ENABLED=false` : pas d'Airflow pour OpenMetadata, l'ingestion est lancée à la demande.
+- **Connecteur Delta Lake natif retenu** (pas besoin du plan B) : configuration « storage » S3 sur MinIO, qui lit le
+  `_delta_log` avec delta-rs, sans Spark ni métastore Hive. Un schéma par bucket (bronze, silver, gold, quarantine), 23 tables
+  avec leurs colonnes typées et leurs partitions.
+- **Image d'ingestion allégée** (`docker/openmetadata/Dockerfile`, 1,2 Go) au lieu de l'image officielle `openmetadata/ingestion`
+  qui embarque Airflow : python 3.10 + `openmetadata-ingestion[deltalake-storage,postgres]`.
+- **Correctif important** : le client Delta « storage » lit **toute la table** (`to_pandas()`) juste pour obtenir ses colonnes, ce qui
+  est impossible pour `capteurs_history` (6,4 M de lignes) dans 1 Go. Le script lui substitue une lecture du **schéma seul** (table
+  Arrow vide) : mêmes colonnes, mêmes types, aucune donnée lue. Pic mesuré de l'ingestion : 266 Mo.
+- Base source `maintenance` cataloguée aussi (connecteur PostgreSQL) : c'est là que sont les colonnes personnelles en clair.
+- Enrichissement par l'API REST (`governance/demo_openmetadata.py`, idempotent) : tags `PII.Sensitive` (matricule, nom, prénom,
+  email, et la valeur brute Bronze) et `PII.NonSensitive` (hash) ; glossaire PrediMaint (MTBF, MTTR, Disponibilité, Taux de pannes,
+  Panne24h, Pseudonymisation) relié aux colonnes des KPI ; descriptions ; 3 équipes propriétaires (répartition du trinôme) ;
+  **15 arêtes de lignage** source → Bronze → Silver → Gold → ML, avec lignage de colonne pour la pseudonymisation.
+- Le mot de passe par défaut de l'admin OpenMetadata est remplacé au premier lancement par `OPENMETADATA_ADMIN_PASSWORD` (`.env`).
+- Les topics Kafka ne sont pas catalogués (pas de connecteur Kafka installé) : le lignage relie directement Postgres à Bronze, en
+  indiquant « Debezium (CDC) → Kafka » dans la description de l'arête.
+
+### Problèmes rencontrés (Phase 7)
+
+- **Tombstone effacé de Bronze** : la première version du job supprimait toutes les lignes Bronze de la clé, y compris le tombstone
+  (qui ne contient que la clé). `verif-bronze` a signalé 1 message Kafka manquant. Correctif : le job ne supprime plus que les lignes
+  qui ont une valeur ; le tombstone manquant a été réingéré une fois depuis Kafka avec la transformation Bronze elle-même.
+- **Connecteur PostgreSQL d'OpenMetadata** : `keyring` échouait car les versions récentes de `jaraco.functools`/`jaraco.context`
+  publient des noms normalisés que le `pkg_resources` de setuptools 70 (imposé par OpenMetadata) ne reconnaît pas. Correctif :
+  versions antérieures épinglées dans l'image ; `pandas` ajouté (absent de l'extra `deltalake-storage`).
+- **OpenSearch à 1 Go saturé** (1 019 Mo mesurés) : limite portée à 1,25 Go (budget governance 4,65 Go < 6 Go).
+- `superset shell` est une console interactive : le dernier bloc `if/else` du script n'était pas exécuté sans ligne vide finale.
+- `docker compose up` recrée parfois postgres (hash de configuration instable, déjà vu en Phase 5) : `make governance` utilise
+  `--no-recreate` pour postgres et minio.
+
+### Vérifications (Phase 7)
+
+- `make droit-oubli T=7` : OK (voir ci-dessus) ; `verif-bronze`, `verif-silver`, `verif-gold` OK après l'effacement.
+- `make verif-roles` : 6/6 ; `make verif-acces` : 18/18.
+- `make verif-governance` : 23 tables Delta (6 / 5 / 11 / 1), 5 tables Postgres, colonnes lues, tags PII, glossaire relié aux KPI,
+  propriétaires, lignage source → Bronze → Silver → Gold : OK. Démo relancée deux fois (idempotente).
+- Mémoire du profil governance : ≈ 2,6 Go mesurés (limites 4,65 Go).
+- Non vérifié par l'assistant : le rendu de l'interface web d'OpenMetadata dans un navigateur (tout est contrôlé par l'API).

@@ -67,6 +67,8 @@ def main() -> None:
                             panne["panne_id"], machine, panne["type_panne"], date_panne,
                             int(panne["duree_arret_min"]), par_site, rng, terminee=False)
                         with cnx.cursor() as cur:
+                            # Droit à l'oubli : jamais de technicien effacé (registre relu à chaque panne)
+                            mdb.sans_effaces(interv, mdb.techniciens_effaces(cur))
                             cur.execute(mdb.SQL_INSERT_INTERVENTION, interv)
                             if cur.rowcount:
                                 print(f"[INSERT] {panne['panne_id']} ({panne['type_panne']}) -> en_cours", flush=True)

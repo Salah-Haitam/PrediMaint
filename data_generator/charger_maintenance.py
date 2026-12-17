@@ -55,10 +55,13 @@ def main() -> None:
              for r in machines_df.itertuples()])
 
         # --- 3. Techniciens et pièces ------------------------------------------------
+        # Droit à l'oubli : un technicien effacé n'est jamais recréé (registre droits_oubli)
+        effaces = mdb.techniciens_effaces(cur)
+        techniciens_a_charger = [t for t in techniciens if t["technicien_id"] not in effaces]
         cur.executemany(
             "INSERT INTO techniciens (technicien_id, matricule, nom, prenom, email, site) "
             "VALUES (%(technicien_id)s, %(matricule)s, %(nom)s, %(prenom)s, %(email)s, %(site)s) "
-            "ON CONFLICT (technicien_id) DO NOTHING", techniciens)
+            "ON CONFLICT (technicien_id) DO NOTHING", techniciens_a_charger)
         cur.executemany(
             "INSERT INTO pieces (piece_id, libelle, type_panne, cout_unitaire) VALUES (%s, %s, %s, %s) "
             "ON CONFLICT (piece_id) DO NOTHING", mdb.PIECES)
@@ -81,11 +84,13 @@ def main() -> None:
                 t += timedelta(days=float(rng.uniform(25, 35)))
                 n += 1
 
-        cur.executemany(mdb.SQL_INSERT_INTERVENTION, correctives + preventives)
+        cur.executemany(mdb.SQL_INSERT_INTERVENTION,
+                        [mdb.sans_effaces(i, effaces) for i in correctives + preventives])
 
         cur.execute("SELECT type_intervention, count(*) FROM interventions GROUP BY 1 ORDER BY 1")
         bilan = dict(cur.fetchall())
-    print(f"Base maintenance chargée : {len(machines_df)} machines, {len(techniciens)} techniciens, "
+    print(f"Base maintenance chargée : {len(machines_df)} machines, {len(techniciens_a_charger)} techniciens "
+          f"({len(effaces)} effacé(s) au titre du droit à l'oubli), "
           f"{len(mdb.PIECES)} pièces, interventions = {bilan}")
     print(f"(chargement à {datetime.now(timezone.utc):%H:%M:%S} UTC, idempotent)")
 

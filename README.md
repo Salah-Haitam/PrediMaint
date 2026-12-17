@@ -117,6 +117,18 @@ make metriques           # état des cibles Prometheus
 make superset-dashboard  # reconstruit le tableau de bord Superset par l'API ; make superset-export le versionne
 ```
 
+Gouvernance, RGPD et sécurité (Phase 7) :
+
+```bash
+make droit-oubli T=7     # droit à l'oubli d'un technicien : Postgres, Kafka (tombstone + compaction), Bronze, Silver, Gold, VACUUM
+make verif-acces         # matrice des droits MinIO (spark_rw, bi_ro, mlflow_rw)
+make verif-roles         # rôle Superset Analyste : lecture seule, sans SQL Lab
+make governance          # ARRÊTE full puis démarre OpenMetadata (jamais les deux ensemble)
+make demo-governance     # catalogue : Delta Lake + Postgres, tags PII, glossaire, propriétaires, lignage
+make verif-governance    # contrôle du catalogue par l'API
+make up-full             # revient au profil full (arrête OpenMetadata)
+```
+
 Un guide par phase, avec démonstration et questions du jury : `docs/guides/phase-N.md`.
 
 Sans `make`, `scripts/compose.sh` remplace `docker compose`. Il passe `.env` et `docker/versions.env` :
@@ -136,6 +148,8 @@ Sans `make`, `scripts/compose.sh` remplace `docker compose`. Il passe `.env` et 
 | MLflow | http://localhost:5000 | — (accès local uniquement) |
 | Airflow | http://localhost:8080 | `admin` / `AIRFLOW_ADMIN_PASSWORD` (`.env`) |
 | Superset | http://localhost:8088/superset/dashboard/predimaint/ | `admin` / `SUPERSET_ADMIN_PASSWORD` |
+| Superset (lecture seule) | même URL | `analyste` / `SUPERSET_ANALYSTE_PASSWORD` |
+| OpenMetadata (profil governance) | http://localhost:8585 | `admin@predimaint.local` / `OPENMETADATA_ADMIN_PASSWORD` |
 | Grafana | http://localhost:3000 | `admin` / `GRAFANA_ADMIN_PASSWORD` |
 | Prometheus | http://localhost:9090 | — |
 | PostgreSQL | `localhost:5432` | `POSTGRES_USER` / `POSTGRES_PASSWORD` |
@@ -149,10 +163,14 @@ Sans `make`, `scripts/compose.sh` remplace `docker compose`. Il passe `.env` et 
 | `scripts/` | `init.sh` (topics, buckets, politiques), `check_phase0.sh`, `compose.sh` |
 | `spark_jobs/` | jobs Bronze, Silver, Gold et ML (plus `smoke_test.py`) |
 | `docs/` | `architecture.md` (schéma, budget RAM), `notes_rapport.md` |
-| `data_generator/`, `ingestion/`, `quality/`, `airflow/`, `monitoring/`, `superset/`, `governance/` | phases suivantes |
+| `data_generator/`, `ingestion/`, `quality/`, `airflow/`, `monitoring/`, `superset/` | générateurs, CDC, qualité, DAG, supervision, tableau de bord et rôles |
+| `governance/` | registre RGPD, droit à l'oubli, démo et contrôle OpenMetadata |
 
 ## Sécurité
 
 - Les secrets sont uniquement dans `.env`, qui n'est jamais versionné. `.env.example` sert de modèle.
-- Il y a un utilisateur PostgreSQL par service, et trois comptes MinIO : root, `spark_rw` et `bi_ro` (lecture seule sur `gold`).
+- Il y a un utilisateur PostgreSQL par service, et quatre comptes MinIO : root (administration), `spark_rw` (seul sur `bronze`),
+  `bi_ro` (lecture seule sur `gold`) et `mlflow_rw` (bucket `mlflow`) ; `make verif-acces` vérifie la matrice.
+- Superset : rôles `Admin` et `Analyste` (lecture seule, sans SQL Lab) ; `make verif-roles`.
+- RGPD : registre des traitements `governance/registre_rgpd.md`, pseudonymisation dès Silver, `make droit-oubli`.
 - Tous les ports sont liés à `127.0.0.1`.
