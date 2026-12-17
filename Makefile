@@ -17,10 +17,13 @@ COMPOSE := docker compose --env-file .env --env-file docker/versions.env
         generate-data generate-history load-history simulator simulator-stop \
         kafka-offsets kafka-sample demo replay governance demo-governance \
         ingestion streaming cdc-register cdc-status cdc-reset verif-bronze test-silver verif-silver spark-job \
-        replay-rapport gold-cube verif-gold mlflow ml-features ml-train ml-score ml verif-ml
+        replay-rapport gold-cube verif-gold mlflow ml-features ml-train ml-score ml verif-ml \
+        qualite airflow airflow-run airflow-status
 
-# Lance un script PySpark ponctuel sur le cluster (ex. make spark-job JOB=tests/verif_bronze.py)
-SPARK_SUBMIT = $(COMPOSE) --profile processing --profile tools run --rm -T spark-client \
+# Lance un script PySpark ponctuel sur le cluster (ex. make spark-job JOB=tests/verif_bronze.py).
+# --no-deps : le cluster doit déjà tourner (make up) ; sans cette option, « compose run » peut
+# RECRÉER spark-master, ce qui coupe l'application streaming (constaté en Phase 5).
+SPARK_SUBMIT = $(COMPOSE) --profile processing --profile tools run --rm --no-deps -T spark-client \
 	bash -c '/opt/spark/bin/spark-submit --conf spark.driver.host=$$(hostname -i) /opt/spark_jobs/$(1)'
 
 help: ## Affiche cette aide
@@ -59,7 +62,7 @@ init: check-env ## Relance l'initialisation (topics, buckets, politiques)
 	$(COMPOSE) run --rm -T init-minio
 
 smoke: check-env ## Test Spark : écrit puis relit une table Delta sur MinIO
-	$(COMPOSE) --profile processing --profile tools run --rm -T spark-client \
+	$(COMPOSE) --profile processing --profile tools run --rm --no-deps -T spark-client \
 	  bash -c '/opt/spark/bin/spark-submit --conf spark.driver.host=$$(hostname -i) /opt/spark_jobs/smoke_test.py'
 
 check: check-env ## Vérifications de la Phase 0 (bases, topics, buckets, droits)
@@ -157,8 +160,10 @@ mlflow: check-env ## Démarre le serveur MLflow (http://localhost:5000)
 ml-features: check-env ## Construit gold/features_ml (fenêtres passées uniquement, label panne < 24 h)
 	$(call SPARK_SUBMIT,ml/features.py)
 
-ml-train: check-env ## Entraîne baseline + LR + GBT, journalise dans MLflow, alias « champion »
-	$(call SPARK_SUBMIT,ml/entrainement.py)
+ml-train: check-env ## Entraîne baseline + LR + GBT (MLflow), puis évalue et enregistre (alias « champion »)
+	$(eval LOT := manuel-$(shell date -u +%Y%m%d-%H%M%S))
+	$(call SPARK_SUBMIT,ml/entrainement.py --lot $(LOT))
+	$(COMPOSE) --profile tools run --rm --no-deps -T spark-client python3 /opt/spark_jobs/ml/registre.py tout --lot $(LOT)
 
 ml-score: check-env ## Score les 7 derniers jours avec le champion -> gold/predictions
 	$(call SPARK_SUBMIT,ml/scoring.py)
@@ -167,6 +172,22 @@ ml: ml-features ml-train ml-score ## Chaîne ML complète (features, entraîneme
 
 verif-ml: check-env ## Test : anti-fuite des features, découpage temporel, champion, table predictions
 	$(call SPARK_SUBMIT,tests/verif_ml.py)
+
+# --- Orchestration (Phase 5) ---------------------------------------------------
+qualite: check-env ## Contrôles qualité batch (Great Expectations sur Silver et Gold)
+	$(call SPARK_SUBMIT,qualite/controles_lot.py)
+
+airflow: check-env ## Démarre Airflow + MLflow + Spark (http://localhost:8080, compte admin)
+	@# build séparé : « up --build » reconstruirait aussi l'image Spark et pourrait recréer
+	@# spark-master, ce qui coupe l'application streaming (relancée par son chien de garde).
+	$(COMPOSE) --profile processing --profile orchestration build airflow
+	$(COMPOSE) --profile processing --profile orchestration up -d airflow
+
+airflow-run: check-env ## Active le DAG predimaint_pipeline et lance une exécution
+	@bash scripts/airflow_run.sh
+
+airflow-status: check-env ## État des dernières exécutions du DAG predimaint_pipeline
+	$(COMPOSE) exec -T airflow airflow dags list-runs -d predimaint_pipeline -o table
 
 demo: ## (Phase 8) Démonstration de bout en bout
 	@echo "À venir en Phase 8."

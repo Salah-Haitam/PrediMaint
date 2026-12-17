@@ -74,3 +74,43 @@ def suite_interventions() -> list[tuple[str, object]]:
         ("duree_negative", gx.expectations.ExpectColumnValuesToBeBetween(
             column="duree_min", min_value=0)),
     ]
+
+
+# ---------------------------------------------------------------------------------------
+# Contrôles BATCH (Phase 5) : première tâche du DAG Airflow, avant le cube et le ML.
+# Ici on ne rejette pas des lignes : on vérifie qu'une TABLE entière est saine ; si une
+# règle échoue, la tâche échoue et la suite du DAG (cube, features, modèle) ne tourne pas.
+# ---------------------------------------------------------------------------------------
+TAUX_QUARANTAINE_MAX = 0.01   # au-delà de 1 % de rejets, la source a un problème
+FRAICHEUR_MAX_H = 6           # l'application streaming a écrit en Silver il y a moins de 6 h
+
+
+def suite_lot_silver_capteurs() -> list[tuple[str, object]]:
+    """Silver capteurs (derniers jours) : clé unique, colonnes obligatoires, table non vide."""
+    return [
+        ("table_vide", gx.expectations.ExpectTableRowCountToBeBetween(min_value=1)),
+        ("doublon_event_id", gx.expectations.ExpectColumnValuesToBeUnique(column="event_id")),
+        ("machine_manquante", gx.expectations.ExpectColumnValuesToNotBeNull(column="machine_id")),
+        ("event_ts_manquant", gx.expectations.ExpectColumnValuesToNotBeNull(column="event_ts")),
+    ]
+
+
+def suite_lot_gold_mesures() -> list[tuple[str, object]]:
+    """Gold mesures_horaires : au moins un relevé par heure agrégée, moyennes plausibles."""
+    regles: list[tuple[str, object]] = [
+        ("heure_sans_releve", gx.expectations.ExpectColumnValuesToBeBetween(column="nb_releves", min_value=1)),
+    ]
+    for capteur, (mini, maxi) in PLAGES_CAPTEURS.items():
+        regles.append((f"moyenne_hors_plage:{capteur}", gx.expectations.ExpectColumnValuesToBeBetween(
+            column=f"{capteur}_moyenne", min_value=mini, max_value=maxi)))
+    return regles
+
+
+def suite_lot_indicateurs() -> list[tuple[str, object]]:
+    """Indicateurs globaux (une ligne) : taux de quarantaine et fraîcheur de Silver."""
+    return [
+        ("taux_quarantaine_trop_haut", gx.expectations.ExpectColumnValuesToBeBetween(
+            column="taux_quarantaine", min_value=0, max_value=TAUX_QUARANTAINE_MAX)),
+        ("silver_pas_frais", gx.expectations.ExpectColumnValuesToBeBetween(
+            column="heures_depuis_derniere_ecriture", min_value=0, max_value=FRAICHEUR_MAX_H)),
+    ]

@@ -20,22 +20,25 @@ ENTRAÎNEMENT et COMPARAISON des modèles « panne dans les 24 h » (Spark MLlib
   5. Seuil de décision : celui qui MAXIMISE LE F1 SUR LA VALIDATION. Le test ne sert
      qu'à mesurer le résultat final avec ce seuil figé.
   6. MLflow : paramètres, métriques (AUC, AUC-PR, F1, rappel, précision, seuil),
-     matrices de confusion, importance des variables du GBT ; le meilleur modèle (F1 de
-     validation) est enregistré dans le Model Registry avec l'alias « champion ».
+     matrices de confusion, importance des variables du GBT. Tous les runs d'un même
+     entraînement portent le tag « lot » (identifiant du run Airflow, ou manuel-<date>).
+     L'évaluation et l'enregistrement dans le Model Registry (alias « champion ») sont
+     faits ENSUITE par ml/registre.py : deux tâches séparées du DAG Airflow.
 
-Lancement : make ml-train      (après make ml-features)
+Lancement : make ml-train      (après make ml-features ; enchaîne ml/registre.py)
 Responsable : Haitam SALAH-EDDINE (avec assistant) — modèle 1 prévu pour Chouaib IKTACHE,
 modèle 2 et comparaison prévus pour Rim ZAKI, MLflow/Registry : Haitam SALAH-EDDINE.
 """
 from __future__ import annotations
 
+import argparse
 import json
 import time
+from datetime import datetime, timezone
 
 import mlflow
 import mlflow.spark
 import numpy as np
-from mlflow.tracking import MlflowClient
 from pyspark.ml import Pipeline
 from pyspark.ml.classification import GBTClassifier, LogisticRegression
 from pyspark.ml.feature import OneHotEncoder, StandardScaler, StringIndexer, VectorAssembler
@@ -46,9 +49,8 @@ from scipy.stats import rankdata
 
 from common import config
 from ml import features
+from ml.registre import EXPERIENCE, NOM_MODELE  # noqa: F401 (NOM_MODELE réexporté)
 
-EXPERIENCE = "predimaint_panne_24h"
-NOM_MODELE = "predimaint_panne_24h"
 DEBUT_VALIDATION = "2026-06-01"
 DEBUT_TEST = "2026-09-01"
 TAUX_NEGATIFS_TRAIN = 0.30
@@ -184,6 +186,10 @@ def preparer_mlflow_spark(spark: SparkSession) -> None:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--lot", default=f"manuel-{datetime.now(timezone.utc):%Y%m%d-%H%M%S}",
+                        help="identifiant de cet entraînement (tag MLflow « lot »)")
+    lot = parser.parse_args().lot
     spark = config.session("ml-entrainement")
     preparer_mlflow_spark(spark)
     mlflow.set_experiment(EXPERIENCE)
@@ -200,7 +206,7 @@ def main() -> None:
 
     # --- 1. Baseline : seuil sur l'écart d'UN capteur à sa semaine habituelle -------------
     with mlflow.start_run(run_name="baseline_regle"):
-        mlflow.set_tag("type", "baseline")
+        mlflow.set_tags({"type": "baseline", "lot": lot})
         # Pour chaque capteur, on teste « hausse anormale » (+z) et « baisse anormale » (-z) ;
         # on garde la règle qui sépare le mieux les classes SUR LA VALIDATION.
         candidats = [(f"{c}_z_168h", signe) for c in features.CAPTEURS for signe in (1, -1)]
@@ -213,10 +219,9 @@ def main() -> None:
             f"baseline ({regle})", signe * vp, vy, signe * tp_, ty, {**communs, "regle": regle})
 
     # --- 2 et 3. Modèles MLlib -------------------------------------------------------------
-    runs = {}
     for nom in ("regression_logistique", "gbt"):
         with mlflow.start_run(run_name=nom) as run:
-            mlflow.set_tag("type", "modele_mllib")
+            mlflow.set_tags({"type": "modele_mllib", "lot": lot, "algorithme": nom})
             t = time.time()
             modele = pipeline(nom).fit(d["train"])
             duree = time.time() - t
@@ -238,23 +243,12 @@ def main() -> None:
                       ", ".join(f"{n} ({v:.3f})" for n, v in classement[:10]))
 
             mlflow.spark.log_model(modele, "modele", dfs_tmpdir=f"s3a://mlflow/tmp/{run.info.run_id}")
-            runs[nom] = run.info.run_id
 
-    # --- 4. Champion : meilleur F1 de VALIDATION (le test n'intervient pas dans le choix) ---
-    champion = max(runs, key=lambda n: resultats[n]["validation"]["f1"])
-    version = mlflow.register_model(f"runs:/{runs[champion]}/modele", NOM_MODELE).version
-    client = MlflowClient()
-    client.set_registered_model_alias(NOM_MODELE, "champion", version)
-    for k, v in {"seuil": resultats[champion]["seuil"], "algorithme": champion,
-                 "logic_version": config.logic_version(),
-                 "test_f1": round(resultats[champion]["test"]["f1"], 4),
-                 "test_auc": round(resultats[champion]["test"]["auc"], 4)}.items():
-        client.set_model_version_tag(NOM_MODELE, version, k, str(v))
-    print(f"[ML] champion = {champion} -> {NOM_MODELE} version {version} (alias « champion »)")
     print("[ML] RESUME " + json.dumps({k: {"seuil": round(r["seuil"], 4),
                                             **{f"test_{m}": round(r["test"][m], 4)
                                                for m in ("auc", "auc_pr", "f1", "precision", "rappel")}}
                                         for k, r in resultats.items()}))
+    print(f"[ML] lot = {lot} : évaluation et enregistrement -> ml/registre.py --lot {lot}")
     spark.stop()
 
 

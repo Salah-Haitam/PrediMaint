@@ -157,6 +157,8 @@
 - `mem_limit` sur chaque service ; **total ≤ 11 Go en `full`** (tableau dans `docs/architecture.md`, ≈ 10,98 Go).
   Le passage du driver streaming de 1 à 1,5 Go (Phase 2) est compensé par kafka 1 → 0,8 Go, iot-simulator 128 → 64 Mo,
   intervention-writer 96 → 64 Mo, prometheus 0,3 → 0,25 Go et airflow 1,8 → 1,6 Go.
+  Phase 5 : airflow 1,6 → 2,1 Go (driver d'entraînement ≈ 1,2 Go mesuré), compensé par postgres 0,6 → 0,4 Go,
+  kafka 0,8 → 0,7 Go, superset 1 → 0,9 Go, grafana 0,25 → 0,2 Go et kafka-exporter 0,1 → 0,05 Go (total inchangé).
   WSL2 est configuré à `memory=12GB` et `swap=8GB` (`.wslconfig`).
 - Réglages pour économiser la RAM :
   - `AIRFLOW__WEBSERVER__WORKERS=1` ;
@@ -241,7 +243,7 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
 - [X]  Phase 2 : Silver avec Great Expectations, quarantaine, pseudonymisation
 - [X]  Phase 3 : Gold (cube et KPI), démo du rejeu Kappa
 - [X]  Phase 4 : features, MLlib (2 modèles), MLflow
-- [ ]  Phase 5 : DAG Airflow de bout en bout
+- [X]  Phase 5 : DAG Airflow de bout en bout
 - [ ]  Phase 6 : Superset, Grafana et Prometheus
 - [ ]  Phase 7 : gouvernance (OpenMetadata), RGPD, sécurité
 - [ ]  Phase 8 : README, `make demo`, notes pour le rapport et les slides
@@ -479,6 +481,39 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
   en 3 étapes) — détails dans `docs/notes_rapport.md`.
 - Vérifié (`verif-ml`) : 0 différence au test anti-fuite, positifs 3,05 %, périodes disjointes, champion avec seuil, 390 prédictions.
 - Guide : `docs/guides/phase-4.md`.
+
+### Phase 5 (terminée)
+
+- Tâches :
+
+  | Tâche | Branche | Fait par | Relu par | État |
+  | --- | --- | --- | --- | --- |
+  | DAG Airflow | `phase-5-airflow` | Haitam SALAH-EDDINE (avec assistant) | Rim ZAKI (après coup) | fusionné |
+- Fait :
+
+  - image `docker/airflow/Dockerfile` (option A : Airflow 2.10.5 Python 3.10, Java 17, venv `/opt/venv-spark` avec pyspark 3.5.10,
+    delta, requirements Spark, mêmes jars, même `spark-defaults.conf`) ; `docker/airflow/demarrer.sh` (migration, admin,
+    scheduler `--skip-serve-logs` + webserver dans un conteneur, LocalExecutor, `PARALLELISM=1`) ; service `airflow` (2,1 Go) ;
+  - `.env.example` : `AIRFLOW_ADMIN_PASSWORD`, `AIRFLOW_WEBSERVER_SECRET`, `AIRFLOW_FERNET_SECRET` (clé Fernet dérivée) ;
+  - DAG `airflow/dags/predimaint_pipeline.py` : controles_qualite → gold_cube → features → entrainement → evaluation →
+    enregistrement → scoring (03:00 UTC, `CronTriggerTimetable`, catchup off, retries 2, une tâche à la fois, décision par XCom) ;
+  - `spark_jobs/qualite/controles_lot.py` + suites batch (`quality/suites.py`) ; `spark_jobs/ml/registre.py`
+    (évaluer / enregistrer / tout : AUC ≥ 0,80, F1 > baseline, F1 validation ≥ champion − 0,01) ; `entrainement.py` tague `lot` ;
+  - Makefile : `qualite`, `airflow`, `airflow-run` (`scripts/airflow_run.sh`), `airflow-status` ; `--no-deps` sur les `run` de spark-client ;
+  - guide `docs/guides/phase-5.md`.
+- Décisions :
+
+  - budget : airflow 1,6 → 2,1 Go (Airflow ≈ 650 Mo + driver d'entraînement ≈ 1,2 Go, OOM à 1,6 Go), compensé par postgres 0,4,
+    kafka 0,7, superset 0,9, grafana 0,2, kafka-exporter 0,05 Go (total `full` ≈ 10,98 Go inchangé) ;
+  - `.wslconfig` créé le 17/12 (`memory=12GB`, `swap=8GB`, PC de 15,6 Go) : Docker voit **11,68 GiB**, 32 CPU ;
+  - `make airflow` construit seulement l'image Airflow (un `up --build` recréait spark-master).
+- Vérifié :
+
+  - 2 exécutions complètes en succès (v2 puis v3 champion ; la 2e a survécu à un arrêt de Docker en plein entraînement) ;
+  - pic mémoire Airflow ≈ 1,76 Go / 2,1 Go, 0 OOM ; `verif-ml`, `verif-bronze`, `verif-silver`, `verif-gold` OK après redémarrage.
+- Limites : `make ml-train` complet non rejoué (seul `registre.py evaluer` testé depuis l'image Spark) ; superset, grafana,
+  kafka-exporter à mesurer en Phase 6 (profil `full` complet).
+- Guide : `docs/guides/phase-5.md`.
 
 ### Règle de travail modifiée (16/12/2026, validée par Haitam)
 

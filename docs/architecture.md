@@ -96,27 +96,39 @@ et reconstruit Silver et Gold.
 ## 3. Budget mémoire du profil `full` (≤ 11 Go)
 
 WSL2 est limité à `memory=12GB`, avec `swap=8GB` (cf. `docs/wslconfig.example`). Il reste environ 4 Go pour Windows.
+**Appliqué le 17/12/2026** (`C:\Users\<utilisateur>\.wslconfig`, PC de 15,6 Go) : `docker info` affiche **11,68 GiB** et 32 CPU
+(avant : 7,57 GiB, le fichier n'existait pas).
 
 | Service | `mem_limit` | Remarque |
 |---|---|---|
-| postgres | 0,6 Go | `shared_buffers=128MB`, 5 bases |
-| kafka | 0,8 Go | heap JVM 512 Mo ; mesuré : ≈ 550 Mo |
+| postgres | 0,4 Go | `shared_buffers=128MB`, 5 bases ; mesuré : ≈ 70 Mo avec Airflow et MLflow |
+| kafka | 0,7 Go | heap JVM 512 Mo ; pic mesuré : ≈ 550 Mo |
 | kafka-connect (Debezium) | 0,6 Go | mesuré : 445 Mo (heap 384 Mo) |
 | minio | 0,5 Go | |
 | spark-master | 0,35 Go | `SPARK_DAEMON_MEMORY=256m` : il ne fait que coordonner |
 | spark-worker | **3 Go** | voir le calcul ci-dessous |
 | spark-streaming (driver) | 1,5 Go | une seule application pour Bronze, Silver et Gold ; relevé de 1 à 1,5 Go en Phase 2 ; heap 640m (mesuré : ≈ 1,25 Go avec 6 requêtes et Great Expectations) |
-| airflow | 1,6 Go | porte le driver des jobs batch (option A) ; `AIRFLOW__WEBSERVER__WORKERS=1` |
+| airflow | 2,1 Go | scheduler + webserver ≈ 650 Mo, plus le driver des jobs batch (option A) : ≈ 1,2 Go pour l'entraînement |
 | mlflow | 0,3 Go | 1 worker ; mesuré : 256 Mo |
-| superset | 1 Go | 2 workers gunicorn |
+| superset | 0,9 Go | 2 workers gunicorn |
 | prometheus | 0,25 Go | |
-| grafana | 0,25 Go | |
-| kafka-exporter | 0,1 Go | |
+| grafana | 0,2 Go | |
+| kafka-exporter | 0,05 Go | |
 | iot-simulator + intervention-writer | 0,064 + 0,064 Go | mesuré : 22 Mo + 28 Mo |
 | **Total** | **≈ 11,0 Go** | |
 
 **Compensation du driver streaming (1 → 1,5 Go, Phase 2)** : kafka 1 → 0,8 Go, iot-simulator 128 → 64 Mo,
 intervention-writer 96 → 64 Mo, prometheus 0,3 → 0,25 Go, airflow 1,8 → 1,6 Go. Total : 10,98 Go.
+
+**Airflow 1,6 → 2,1 Go (Phase 5)**. Mesuré pendant le DAG :
+- Airflow lui-même (scheduler, webserver gunicorn, executor) occupe ≈ 650 Mo, après les réglages : un seul processus worker,
+  pas de serveur de logs séparé, pas de rotation des workers gunicorn ;
+- le driver de l'entraînement occupe ≈ 1,2 Go (JVM ≈ 750 Mo, Python ≈ 250 Mo) ;
+- avec 1,6 Go, le driver a été tué deux fois (OOM-kill, code -9).
+
+Compensation, à partir des mesures : postgres 0,6 → 0,4 Go (≈ 70 Mo mesurés), kafka 0,8 → 0,7 Go (pic ≈ 550 Mo),
+superset 1 → 0,9 Go, grafana 0,25 → 0,2 Go, kafka-exporter 0,1 → 0,05 Go. **Total inchangé : 10,98 Go.**
+Les limites de superset, grafana et kafka-exporter seront vérifiées par mesure en Phase 6.
 
 **Mesure réelle (17/12/2026, `docker stats`)**, avec les services de `full` qui existent déjà (socle + ingestion + processing) :
 
@@ -191,4 +203,4 @@ Les drivers ne tournent pas dans le worker :
 | Driver | Où il tourne | Mémoire |
 |---|---|---|
 | Application streaming | conteneur dédié | 1,5 Go (tas 640 Mo) |
-| Jobs batch | conteneur Airflow | `spark.driver.memory=512m` |
+| Jobs batch | conteneur Airflow (2,1 Go) | `spark.driver.memory=512m` ; conteneur ≈ 1,2 Go pour l'entraînement |

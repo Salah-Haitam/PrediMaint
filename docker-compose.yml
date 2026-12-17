@@ -105,7 +105,7 @@ services:
       timeout: 5s
       retries: 10
       start_period: 20s
-    mem_limit: 600m
+    mem_limit: 400m                  # mesuré : ≈ 70 Mo avec airflow et mlflow connectés (400m depuis la Phase 5)
     restart: unless-stopped
 
   # Kafka en mode KRaft (broker + contrôleur dans le même processus, sans Zookeeper)
@@ -143,7 +143,7 @@ services:
       timeout: 20s
       retries: 10
       start_period: 30s
-    mem_limit: 800m                  # heap 512m ; mesuré : ~550 Mo
+    mem_limit: 700m                  # heap 512m ; pic mesuré : ≈ 550 Mo (700m depuis la Phase 5)
     restart: unless-stopped
 
   # Stockage objet S3 du lakehouse (Delta Lake) — fork communautaire de MinIO
@@ -340,6 +340,71 @@ services:
     mem_limit: 300m
     restart: unless-stopped
 
+  # Airflow (option A) : scheduler + webserver dans UN conteneur, LocalExecutor.
+  # Les tâches du DAG lancent les jobs batch avec spark-submit (driver ici, executors
+  # sur le worker). Le streaming reste hors d'Airflow (service spark-streaming).
+  airflow:
+    image: ${AIRFLOW_IMAGE}
+    build:
+      context: ./docker
+      dockerfile: airflow/Dockerfile
+      args:
+        AIRFLOW_BASE_IMAGE: ${AIRFLOW_BASE_IMAGE}
+        SPARK_VERSION: ${SPARK_VERSION}
+        SCALA_BINARY: ${SCALA_BINARY}
+        DELTA_VERSION: ${DELTA_VERSION}
+        HADOOP_AWS_VERSION: ${HADOOP_AWS_VERSION}
+        AWS_SDK_BUNDLE_VERSION: ${AWS_SDK_BUNDLE_VERSION}
+        KAFKA_CLIENTS_VERSION: ${KAFKA_CLIENTS_VERSION}
+        COMMONS_POOL2_VERSION: ${COMMONS_POOL2_VERSION}
+    profiles: ["orchestration", "full"]
+    command: ["bash", "/opt/airflow/demarrer.sh"]
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${AIRFLOW_DB_PASSWORD}@postgres:5432/airflow
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__PARALLELISM: "1"            # une tâche à la fois : jobs Spark en série, un seul processus worker
+      AIRFLOW__SCHEDULER__PARSING_PROCESSES: "1"
+      AIRFLOW__SCHEDULER__MIN_FILE_PROCESS_INTERVAL: "60"
+      AIRFLOW__WEBSERVER__WORKERS: "1"           # économie de RAM (CLAUDE.md §8)
+      AIRFLOW__WEBSERVER__WORKER_REFRESH_BATCH_SIZE: "0"   # pas de rotation des workers gunicorn (pics de RAM)
+      AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_WEBSERVER_SECRET}
+      AIRFLOW__WEBSERVER__EXPOSE_CONFIG: "false"
+      AIRFLOW__API__AUTH_BACKENDS: airflow.api.auth.backend.basic_auth,airflow.api.auth.backend.session
+      AIRFLOW_FERNET_SECRET: ${AIRFLOW_FERNET_SECRET}
+      AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD}
+      # Pour les drivers Spark lancés par les tâches : compte MinIO spark_rw, MLflow
+      AWS_ACCESS_KEY_ID: ${MINIO_SPARK_RW_USER}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_SPARK_RW_PASSWORD}
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      GX_ANALYTICS_ENABLED: "false"
+      GIT_PYTHON_REFRESH: quiet
+      MALLOC_ARENA_MAX: "2"
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags:ro
+      - ./spark_jobs:/opt/spark_jobs:ro
+      - ./quality:/opt/quality:ro
+      - airflow_logs:/opt/airflow/logs
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mlflow:
+        condition: service_healthy
+      spark-master:
+        condition: service_healthy
+        required: false              # profil processing (toujours lancé avec, cf. make airflow)
+    healthcheck:
+      # Sain si la base ET le scheduler sont « healthy » selon l'API /health
+      test: ["CMD", "python", "-c", "import json, urllib.request as u; d = json.load(u.urlopen('http://localhost:8080/health', timeout=5)); exit(0 if d['metadatabase']['status'] == 'healthy' and d['scheduler']['status'] == 'healthy' else 1)"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+    mem_limit: 2100m                 # ≈ 650 Mo (Airflow) + ≈ 1,2 Go (driver d'entraînement), cf. docs/architecture.md
+    restart: unless-stopped
+
   # ===========================================================================
   # PROFIL ingestion : sources de données
   # ===========================================================================
@@ -453,5 +518,6 @@ services:
 
 volumes:
   pg_data:
+  airflow_logs:
   kafka_data:
   minio_data:
