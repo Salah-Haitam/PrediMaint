@@ -49,7 +49,9 @@ q_hist = q_hist_df.count()
 controle("conservation historique", s_hist + q_hist == nb_kafka_hist,
          f"silver {s_hist} + quarantaine {q_hist} = {s_hist + q_hist} / kafka {nb_kafka_hist}")
 taux = q_hist / max(nb_kafka_hist, 1)
-controle("taux de quarantaine ≈ 0,2 %", 0.0015 <= taux <= 0.0025, f"{taux:.3%}")
+# v1 : 4 types d'anomalies (≈ 0,2 %) ; v2 : les relevés à un seul capteur muet sont gardés (≈ 0,15 %)
+cible = 0.002 if v < 2 else 0.0015
+controle(f"taux de quarantaine ≈ {cible:.2%}", abs(taux - cible) <= 0.0003, f"{taux:.3%}")
 
 # Rejets regroupés par type (le détail "hors_plage:temperature_c" -> "hors_plage")
 par_type = {r["t"]: r["n"] for r in (
@@ -58,6 +60,8 @@ par_type = {r["t"]: r["n"] for r in (
 manifest = Path("/data/historique/manifest.json")
 if manifest.exists():
     attendu = json.loads(manifest.read_text())["anomalies_injectees"]
+    if v >= 2:
+        attendu["valeur_manquante"] = 0   # règle v2 : un seul capteur muet -> relevé conservé
     for typ, n_att in attendu.items():
         n = par_type.get(typ, 0)
         controle(f"rejets « {typ} »", abs(n - n_att) <= max(5, 0.02 * n_att), f"{n} (injectées : {n_att})")

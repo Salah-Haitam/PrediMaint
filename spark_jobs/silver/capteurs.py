@@ -34,8 +34,10 @@ NOM = "silver_capteurs"
 CLE = "event_id"
 SCHEMA_JSON = ("schema_version int, event_id string, machine_id string, event_ts string, "
                "temperature_c double, vibration_mm_s double, pression_bar double, vitesse_tr_min double")
+# Identifiant d'idempotence Delta, lié au checkpoint (cf. config.id_idempotence) ; fixé par demarrer()
+_ID_TXN = ""
 COLONNES_SILVER = ["event_id", "machine_id", "event_ts", "temperature_c", "vibration_mm_s",
-                   "pression_bar", "vitesse_tr_min", "mois", "source", "kafka_partition",
+                   "pression_bar", "vitesse_tr_min", "nb_capteurs_manquants", "mois", "source", "kafka_partition",
                    "kafka_offset", "ingestion_ts", "logic_version"]
 
 
@@ -57,6 +59,8 @@ def _typer(batch: DataFrame) -> DataFrame:
             *[F.col(f"j.{c}").alias(c) for c in suites.PLAGES_CAPTEURS],
         )
         .drop("j")
+        .withColumn("nb_capteurs_manquants",
+                    sum(F.col(c).isNull().cast("int") for c in suites.PLAGES_CAPTEURS))
         .withColumn("mois", F.date_format("event_ts", "yyyy-MM"))
         .withColumn("ingestion_ts", F.current_timestamp())
         .withColumn("logic_version", F.lit(config.logic_version()))
@@ -84,7 +88,8 @@ def _doublons_deja_en_silver(spark: SparkSession, lot: DataFrame, mois: list[str
 
 def _ecrire(df: DataFrame, chemin: str, batch_id: int, partition: str | None = None) -> None:
     w = (df.write.format("delta").mode("append")
-         .option("txnAppId", f"{NOM}:{chemin}").option("txnVersion", batch_id))
+         .option("txnAppId", f"{_ID_TXN}:{chemin}").option("txnVersion", batch_id)
+         .option("mergeSchema", "true"))     # évolution de schéma (nouvelle colonne entre versions)
     if partition:
         w = w.partitionBy(partition)
     w.save(chemin)
@@ -109,7 +114,7 @@ def traiter_lot(batch: DataFrame, batch_id: int) -> None:
     candidats = uniques.join(doublons_silver.select(CLE), CLE, "left_anti").persist()
 
     # --- 4. Great Expectations -------------------------------------------------------
-    regles = suites.suite_capteurs(flux.machines_connues(spark))
+    regles = suites.suite_capteurs(flux.machines_connues(spark), config.logic_version())
     valides, rejetes_ge, compteur = validation.valider(candidats, regles, CLE, "capteurs")
 
     # --- 5. Écritures ---------------------------------------------------------------
@@ -127,7 +132,9 @@ def traiter_lot(batch: DataFrame, batch_id: int) -> None:
 
 
 def demarrer(spark: SparkSession):
+    global _ID_TXN
     version = config.logic_version()
+    _ID_TXN = config.id_idempotence(spark, NOM, version)
     return (
         flux.lire_kafka(spark, config.TOPICS_CAPTEURS, 300_000, tolerer_trous=False)
         .writeStream.queryName(NOM)

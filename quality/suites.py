@@ -29,16 +29,29 @@ STATUTS_INTERVENTION = ["en_cours", "terminee"]
 TYPES_INTERVENTION = ["corrective", "preventive"]
 
 
-def suite_capteurs(machines_connues: list[str]) -> list[tuple[str, object]]:
+# Historique des versions de la logique (LOGIC_VERSION, rejeu Kappa) :
+#   v1 : un relevé avec un capteur manquant (null) part en quarantaine.
+#   v2 : changement de règle métier : un relevé avec UN SEUL capteur muet est conservé
+#        (le capteur reste à null, les autres mesures sont exploitables) ; à partir de
+#        2 capteurs manquants, il part en quarantaine ("capteurs_manquants").
+#        Effet visible après rejeu : ~3 230 relevés de plus en Silver et en Gold.
+MAX_CAPTEURS_MANQUANTS_V2 = 1
+
+
+def suite_capteurs(machines_connues: list[str], version: int = 1) -> list[tuple[str, object]]:
     """Règles d'un relevé capteur. machines_connues = référentiel lu dans le CDC."""
     regles: list[tuple[str, object]] = [
         ("event_ts_manquant", gx.expectations.ExpectColumnValuesToNotBeNull(column="event_ts")),
         ("machine_inconnue", gx.expectations.ExpectColumnValuesToBeInSet(
             column="machine_id", value_set=machines_connues)),
     ]
+    if version >= 2:
+        regles.append(("capteurs_manquants", gx.expectations.ExpectColumnValuesToBeBetween(
+            column="nb_capteurs_manquants", min_value=0, max_value=MAX_CAPTEURS_MANQUANTS_V2)))
     for capteur, (mini, maxi) in PLAGES_CAPTEURS.items():
-        regles.append((f"valeur_manquante:{capteur}",
-                       gx.expectations.ExpectColumnValuesToNotBeNull(column=capteur)))
+        if version < 2:
+            regles.append((f"valeur_manquante:{capteur}",
+                           gx.expectations.ExpectColumnValuesToNotBeNull(column=capteur)))
         # GE ignore les null dans « between » : ils sont attrapés par la règle précédente
         regles.append((f"hors_plage:{capteur}",
                        gx.expectations.ExpectColumnValuesToBeBetween(

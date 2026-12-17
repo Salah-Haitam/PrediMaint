@@ -388,3 +388,103 @@
 | GE 1.x : `DataContextRequiredError` en créant la suite avant le contexte | Contexte créé d'abord ; suite construite avec `expectations=[...]` |
 | Kafka redémarré : connecteur Debezium `UNASSIGNED` pendant 5 minutes (rééquilibrage coopératif, délai par défaut de 300 s) | `CONNECT_SCHEDULED_REBALANCE_MAX_DELAY_MS=10000` (un seul worker) |
 | Très peu de rejets `machine_inconnue` dans les premiers lots | Ce n'était pas un bug : les 3 223 lignes M-999 ont la même clé Kafka, donc elles sont toutes dans la partition 2 (offsets 1 290 640 à 1 293 862), traitées dans un seul lot |
+
+## Phase 3 : Gold (cube, KPI) et rejeu Kappa
+
+### 1. Modèle en étoile et KPI (Spark SQL)
+- `gold/cube.py` contient une requête SQL par table :
+
+  | Rôle | Tables |
+  |---|---|
+  | Dimensions | `dim_machine` (avec l'âge), `dim_technicien` (`technicien_id`, `matricule_hash`, site : aucune donnée personnelle), `dim_piece`, `dim_temps` |
+  | Faits | `fait_interventions` (durée, coûts, `est_panne`) |
+  | KPI | `kpi_machine`, `kpi_rollup` |
+  | Cube | `cube_pannes` |
+- **Définitions** :
+  - une panne = une intervention **corrective** ;
+  - période observée = de la première intervention jusqu'à maintenant ;
+  - MTTR = arrêt / pannes ;
+  - MTBF = (observé − arrêt) / pannes ;
+  - disponibilité = (observé − arrêt) / observé ;
+  - taux = pannes par mois de 30 jours.
+
+  Une intervention en cours est comptée jusqu'à maintenant.
+- **`ROLLUP(site, ligne, machine_id)`** : les KPI agrégés sont recalculés à partir des sommes (arrêt et pannes), jamais en moyennant
+  des moyennes. Le niveau est donné par `grouping_id()`.
+- **`CUBE(site, type_machine, type_panne, mois)`** : 16 regroupements, avec le nombre de pannes, le MTTR, les heures d'arrêt et les
+  coûts.
+- **Déclenchement** : ces tables sont petites (≈ 2 900 interventions), donc elles sont **recalculées entièrement** à la fin de chaque
+  micro-batch `silver_cdc` qui contient un changement, en quelques secondes. Le job batch `gold/cube_job.py` (Airflow, Phase 5)
+  appelle la **même fonction**. C'est une seule logique avec deux déclencheurs, ce qui reste conforme à Kappa.
+- **Limite** : la réécriture complète (`overwrite`) ne passerait pas à l'échelle avec des millions d'interventions. Il faudrait
+  alors un MERGE incrémental par partition de mois.
+
+### 2. Agrégats horaires des capteurs et watermark
+- `gold/mesures.py` calcule, par machine et par heure, le nombre de relevés, puis pour chaque capteur le nombre de valeurs, la somme,
+  la somme des carrés, le min et le max. La moyenne et l'écart-type (échantillon) en sont dérivés.
+- Deux requêtes partagent la même fonction `agreger()` :
+
+  | Requête | Watermark | Mode d'écriture | Raison |
+  |---|---|---|---|
+  | `gold_mesures_live` | 10 min sur `event_ts`, fenêtre d'1 h | append | une heure n'est écrite qu'une fois close ; c'est le **seul watermark du pipeline** |
+  | `gold_mesures_historique` | aucun | MERGE des sommes partielles | voir ci-dessous |
+
+  L'historique arrive machine par machine, donc hors d'ordre à l'échelle du parc. Le premier lot contient déjà fin novembre 2026
+  pour certaines machines. Un watermark ferait tomber tout le reste « en retard ». Avec les sommes additives, le résultat est
+  exact quel que soit l'ordre d'arrivée (vérifié par `make verif-gold` : relevés Gold = Silver, moyenne et écart-type égaux au
+  recalcul).
+
+  C'est l'option « requête séparée pour l'historique » prévue en Phase 0.
+- **Écritures concurrentes** sur la même table Delta, partitionnée par `source` : le MERGE ne lit que la partition de l'historique,
+  et le sink live ne fait que des ajouts aveugles. Avec l'isolation `WriteSerializable` de Delta, ils ne sont pas en conflit.
+- **Limite** : un relevé live qui arrive plus de 10 minutes après la fin de son heure est perdu pour Gold (il reste en Silver).
+  Pour le recompter, il faut rejouer.
+
+### 3. Rejeu Kappa (`make replay`)
+- `scripts/replay.sh` :
+  1. écrit `LOGIC_VERSION + 1` (ou `V=n`) dans `spark_jobs/LOGIC_VERSION` ;
+  2. redémarre `spark-streaming`.
+
+  Les checkpoints `checkpoints/<requête>/v<N>` étant vides pour une nouvelle version, Silver et Gold relisent Kafka depuis
+  l'offset 0. Bronze n'est pas concerné.
+- **Règle changée pour la démonstration** (`quality/suites.py`) :
+  - v1 : un relevé avec un capteur `null` part en quarantaine ;
+  - v2 : il est conservé s'il n'a qu'**un** capteur muet (colonne `nb_capteurs_manquants`).
+
+  C'est un vrai choix métier : ne pas perdre trois mesures valides pour un capteur en panne. Effet attendu : + 3 230 relevés en
+  Silver et en Gold, et plus aucun rejet `valeur_manquante`.
+- **Stockage des versions** : les tables gardent les lignes de chaque version (colonne `logic_version`). Les lecteurs filtrent sur la
+  version courante. `make replay-rapport` compare les versions, et `make replay V=1` revient en arrière (le checkpoint v1 reprend
+  là où il s'était arrêté).
+- La nouvelle colonne `nb_capteurs_manquants` a été ajoutée avec `mergeSchema` : c'est l'évolution de schéma Delta, sans réécrire
+  la table.
+- **Limites** :
+  - pendant le rejeu (≈ 15 min), les tables de la nouvelle version sont partielles ;
+  - garder toutes les versions coûte du disque. En production, on supprimerait les anciennes versions après validation
+    (`DELETE` + `VACUUM`).
+
+### 4. Robustesse de l'application streaming (6 requêtes dans un driver)
+- **Incident** : `OutOfMemoryError: Metaspace` dans le driver. Le plafond `MaxMetaspaceSize=192m` posé en Phase 2 était trop bas pour
+  6 requêtes, qui génèrent beaucoup de classes à la volée (codegen). Le planificateur s'est arrêté et les executors ont été perdus,
+  mais l'interface sur le port 4040 répondait encore. Le healthcheck était donc vert, alors que rien n'était traité.
+- **Corrections** :
+  - métaspace plafonnée à 384 Mo ;
+  - healthcheck `common/sante_streaming.py` : l'interface répond **et** au moins un executor est actif ;
+  - **chien de garde** dans `streaming_app.py` : si aucun executor n'est attaché pendant 3 minutes, le driver quitte, Docker le
+    relance (`restart: unless-stopped`) et les requêtes reprennent depuis leurs checkpoints.
+- **Idempotence du MERGE additif** (historique horaire) : additionner des sommes n'est pas idempotent. Un lot rejoué après un crash
+  (MERGE validé, checkpoint pas encore écrit) compterait deux fois.
+  - Correction : options de session Delta `spark.databricks.delta.write.txnAppId` / `txnVersion = batchId`. Delta ignore alors une
+    écriture déjà enregistrée.
+  - Vérifié par un test : deux MERGE identiques donnent la somme 6 et non 9.
+  - Chaque requête streaming a sa propre session clonée, donc le réglage ne touche pas les autres requêtes.
+- **Mesure** : driver ≈ 1,17 Go sur 1,5 Go avec 6 requêtes, pendant le rattrapage.
+
+### Problèmes rencontrés (Phase 3)
+| Problème | Solution |
+|---|---|
+| Driver bloqué après un `OutOfMemoryError: Metaspace`, healthcheck toujours vert | Métaspace à 384 Mo, healthcheck sur les executors, chien de garde dans l'application |
+| **Premier rejeu v2 : aucune ligne écrite en Silver**, sans erreur. `txnAppId` valait `silver_capteurs:<chemin>`, sans la version. En v2, les `batchId` repartent de 0, et Delta, qui avait déjà enregistré ce `txnAppId` jusqu'à la version ≈ 60, a ignoré toutes les écritures comme des « doublons » | `txnAppId` inclut maintenant `v<LOGIC_VERSION>`. Les checkpoints v2 de ce rejeu raté ont été supprimés, puis le rejeu a été relancé. Leçon : une clé d'idempotence doit être unique par (requête, version de logique), car un nouveau checkpoint fait repartir les `batchId` de 0. `make verif-silver` (version courante) aurait détecté le problème |
+| Même piège côté Gold : après la suppression manuelle du checkpoint `gold_mesures_historique/v2`, les premiers MERGE (lots 0 à N, déjà « vus » lors du rejeu raté) ont été ignorés. Il manquait ≈ 330 000 relevés, détectés par `make verif-gold` | **Correction définitive** : `config.id_idempotence()` crée un identifiant aléatoire stocké **dans le dossier du checkpoint** (`_txn_app_id`). Nouveau checkpoint = nouvel identifiant ; redémarrage = même identifiant. Utilisé par Silver capteurs, la quarantaine CDC et le MERGE Gold. Les lignes Gold v2 incomplètes ont été supprimées et recalculées |
+| Driver streaming sans réponse (l'executor signale « Issue communicating with driver in heartbeater », puis `RpcTimeoutException` et un broadcast expiré après 300 s) : le tas de 512 Mo est saturé par l'historique de milliers de jobs gardé pour l'interface | `spark.ui.retainedJobs/Stages=200`, `retainedTasks=20000`, `spark.sql.ui.retainedExecutions=100`, rétention des requêtes streaming limitée ; tas du driver à 640 Mo (conteneur ≈ 1,3 Go sur 1,5 Go) |
+| Rattrapage de Gold : les 2 cœurs sont pris par le MERGE de l'historique (≈ 17 s par lot), ce qui ralentit les petits lots live | Accepté pendant le rattrapage, qui n'a lieu qu'une fois par version. `maxFilesPerTrigger=200` limite la taille des lots |

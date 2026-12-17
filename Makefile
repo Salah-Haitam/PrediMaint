@@ -16,7 +16,8 @@ COMPOSE := docker compose --env-file .env --env-file docker/versions.env
 .PHONY: help env check-env up up-full init smoke check ps logs down clean \
         generate-data generate-history load-history simulator simulator-stop \
         kafka-offsets kafka-sample demo replay governance demo-governance \
-        ingestion streaming cdc-register cdc-status cdc-reset verif-bronze test-silver verif-silver spark-job
+        ingestion streaming cdc-register cdc-status cdc-reset verif-bronze test-silver verif-silver spark-job \
+        replay-rapport gold-cube verif-gold
 
 # Lance un script PySpark ponctuel sur le cluster (ex. make spark-job JOB=tests/verif_bronze.py)
 SPARK_SUBMIT = $(COMPOSE) --profile processing --profile tools run --rm -T spark-client \
@@ -137,8 +138,17 @@ kafka-sample: check-env ## Affiche 3 messages d'un topic (T=iot.sensors.raw par 
 	  --bootstrap-server localhost:9092 --topic $(or $(T),iot.sensors.raw) --from-beginning \
 	  --max-messages 3 --property print.key=true
 
-replay: ## (Phase 3) Rejeu Kappa depuis l'offset 0 avec une nouvelle LOGIC_VERSION
-	@echo "À venir en Phase 3."
+replay: check-env ## Rejeu Kappa : LOGIC_VERSION+1 (ou V=n), Silver et Gold relus depuis l'offset 0
+	@bash scripts/replay.sh $(V)
+
+replay-rapport: check-env ## Compare les versions de logique (Silver, quarantaine, Gold) et affiche les KPI
+	$(call SPARK_SUBMIT,tests/rapport_versions.py)
+
+gold-cube: check-env ## Reconstruit le cube et les KPI Gold en batch (même code que le streaming)
+	$(call SPARK_SUBMIT,gold/cube_job.py)
+
+verif-gold: check-env ## Test : cube, ROLLUP, KPI cohérents et watermark actif sur le live
+	$(call SPARK_SUBMIT,tests/verif_gold.py)
 
 demo: ## (Phase 8) Démonstration de bout en bout
 	@echo "À venir en Phase 8."

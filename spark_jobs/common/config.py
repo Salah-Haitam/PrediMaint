@@ -52,6 +52,11 @@ def table_silver(nom: str) -> str:
     return f"{SILVER}/{nom}"
 
 
+def table_gold(nom: str) -> str:
+    """gold/mesures_horaires, gold/fait_interventions, gold/dim_machine, gold/cube_pannes..."""
+    return f"{GOLD}/{nom}"
+
+
 def table_quarantaine(nom: str) -> str:
     """Lignes rejetées par Great Expectations, avec leur raison : quarantine/capteurs..."""
     return f"{QUARANTAINE}/{nom}"
@@ -60,6 +65,34 @@ def table_quarantaine(nom: str) -> str:
 def checkpoint(job: str, version: int) -> str:
     """Checkpoint versionné : changer de version = repartir de l'offset 0."""
     return f"{CHECKPOINTS}/{job}/v{version}"
+
+
+def id_idempotence(spark: SparkSession, job: str, version: int) -> str:
+    """Identifiant d'idempotence Delta (txnAppId) LIÉ AU CHECKPOINT de la requête.
+
+    Delta ignore une écriture dont (txnAppId, txnVersion=batchId) est déjà enregistré.
+    Or un checkpoint neuf (nouvelle version, ou checkpoint supprimé) fait repartir les
+    batchId de 0 : avec un identifiant fixe, toutes ces écritures seraient ignorées en
+    silence. On stocke donc un identifiant aléatoire DANS le dossier du checkpoint :
+    nouveau checkpoint => nouvel identifiant ; redémarrage => même identifiant.
+    """
+    import uuid
+    jvm = spark.sparkContext._jvm
+    chemin = jvm.org.apache.hadoop.fs.Path(f"{checkpoint(job, version)}/_txn_app_id")
+    fs = chemin.getFileSystem(spark.sparkContext._jsc.hadoopConfiguration())
+    if fs.exists(chemin):
+        flux = fs.open(chemin)
+        try:
+            return jvm.org.apache.commons.io.IOUtils.toString(flux, "UTF-8").strip()
+        finally:
+            flux.close()
+    ident = f"{job}:v{version}:{uuid.uuid4().hex[:12]}"
+    sortie = fs.create(chemin, False)
+    try:
+        sortie.write(bytearray(ident.encode()))
+    finally:
+        sortie.close()
+    return ident
 
 
 def session(nom: str) -> SparkSession:
