@@ -188,7 +188,8 @@
 ├── monitoring/        # prometheus.yml, dashboards Grafana provisionnés
 ├── superset/          # export du dashboard
 ├── governance/        # catalogue, registre RGPD, droit à l'oubli
-└── docs/              # architecture.md (Mermaid), notes_rapport.md, contrats_donnees.md
+├── docs/              # architecture.md (Mermaid), notes_rapport.md, contrats_donnees.md, rapport/, captures/, guides/
+└── outils/livrables/  # captures (Playwright), schéma (mermaid-cli), rapport (pandoc), diapositives (Marp)
 ```
 
 ## 10. Répartition des rôles du trinôme
@@ -248,6 +249,7 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
 - [X]  Phase 6 : Superset, Grafana et Prometheus
 - [X]  Phase 7 : gouvernance (OpenMetadata), RGPD, sécurité
 - [X]  Phase 8 : README, `make demo`, notes pour le rapport et les slides
+- [X]  Phase 9 : finalisation des livrables (captures, rapport PDF/Word, diapositives PDF/PPTX, oral, checklist)
 
 ## 12. Règles de travail
 
@@ -621,6 +623,49 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
 - Reste à faire par le trinôme : relectures, sections personnelles du rapport et de la fiche de contribution, image
   `architecture.png` pour la diapositive 4, mise en page Word/PDF, répétition, vidéo de secours.
 - Guide : `docs/guides/phase-8.md`.
+
+### Phase 9 (terminée)
+
+- Tâches :
+
+  | Tâche | Branche | Fait par | Relu par | État |
+  | --- | --- | --- | --- | --- |
+  | Captures des interfaces, schéma, rapport et diapositives exportés | `phase-9-finalisation` | Haitam SALAH-EDDINE (avec assistant) | tous (à faire) | fusionné |
+  | Conformité au cahier des charges, questions du jury, checklist finale | `phase-9-finalisation` | Haitam SALAH-EDDINE (avec assistant) | tous (à faire) | fusionné |
+- Fait :
+
+  - `outils/livrables/` (versionné sans `node_modules/`, `.venv/`, `build/`) : `package.json` (Playwright 1.49.1,
+    mermaid-cli 11.4.2, Marp 4.0.3), `requirements.txt` (pypandoc-binary 1.15, pypdf 5.1.0) ; `captures.mjs` (connexion réelle,
+    échec si erreur, « No data » ou page de connexion) ; `construire_rapport.py`, `modele_rapport.html`, `rapport.css`,
+    `imprimer_pdf.mjs` ; `construire_slides.sh` ; cibles `livrables-outils`, `captures`, `captures-governance`, `schema`,
+    `rapport`, `slides`, `livrables` ;
+  - `docs/captures/` : 15 captures (Superset en Analyste, Grafana, MLflow, Airflow, Spark, OpenMetadata tags/lignage/glossaire)
+    + `architecture.png` (mermaid-cli, fond blanc, 4 752 px) ;
+  - rapport : figures intégrées (architecture, MLflow, Airflow, Superset, Grafana, OpenMetadata) ; page de titre (PrediMaint,
+    module, EMSI, 3 membres) ; `rapport.pdf` **21 pages** (titre, sommaire numéroté, 18 pages de contenu, annexes ; corps
+    11 pt ; numéros de page) et `rapport.docx` (11 pt, A4, pied de page numéroté, table des matières en champ Word) ;
+    `docs/rapport/conformite_cdc.md` ;
+  - diapositives : 14 (architecture en diapositive 4, nouvelle diapositive « MLOps en images », Superset et lignage) →
+    `docs/soutenance.pdf`, `docs/soutenance.pptx` ;
+  - `docs/questions_jury.md` (30 questions), `docs/checklist_finale.md`, guide `docs/guides/phase-9.md`, README (livrables).
+- Corrigé grâce à la vérification visuelle (détails dans `docs/notes_rapport.md`) :
+
+  - mise en page du tableau de bord Superset cassée par le réimport (cases reliées par uuid absent) : `creer_dashboard.py`
+    écrit `uuid` et `sliceName`, ZIP réexporté, graphique renommé « Pannes par site et type de machine » ;
+  - 7 runs MLflow « RUNNING » orphelins (arrêts brutaux de la Phase 5) passés à `KILLED` avec un tag `note` ;
+  - connexion Grafana par formulaire ; fenêtre de présentation du registre MLflow fermée ; panneau du lignage fermé.
+- Décisions :
+
+  - PDF sans LaTeX : pandoc → HTML → Chromium, table des matières numérotée en deux passages (pypdf) ;
+  - sauts de page forcés retirés à la conversion (27 → 21 pages) pour respecter les 15 à 20 pages ; `rapport.md` reste la source ;
+  - `rapport.pdf` et `soutenance.pdf` versionnés par exception à `*.pdf` (le cahier des charges reste hors du dépôt).
+- Limites : nombre de pages du Word non mesuré (ni Word ni LibreOffice sur le poste) ; PPTX Marp en images (non modifiable) ;
+  Marp utilise le Chrome du poste (le Chromium de Playwright dépasse le délai) ; `make` bloqué dans la session de l'assistant,
+  commandes équivalentes lancées à la main.
+- Vérifié : 15 captures relues à l'œil ; retour au profil `full` et contrôles de `make demo` (voir le commit).
+- Reste à faire par le trinôme : `docs/checklist_finale.md` (relectures GitHub, sections personnelles de la fiche de
+  contribution, test d'installation sur un autre PC, répétition, vidéo de secours, accès du professeur).
+- Guide : `docs/guides/phase-9.md`.
 
 ### Règle de travail modifiée (16/12/2026, validée par Haitam)
 

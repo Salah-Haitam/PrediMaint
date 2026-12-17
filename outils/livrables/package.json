@@ -1,0 +1,10 @@
+{
+  "name": "predimaint-livrables",
+  "private": true,
+  "description": "Outils de production des livrables : captures d'écran (Playwright), schémas (mermaid-cli), diapositives (Marp)",
+  "dependencies": {
+    "playwright": "1.49.1",
+    "@mermaid-js/mermaid-cli": "11.4.2",
+    "@marp-team/marp-cli": "4.0.3"
+  }
+}

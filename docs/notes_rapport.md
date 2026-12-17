@@ -800,3 +800,60 @@ Limites : `technicien_id` reste dans l'historique brut des interventions (clé t
   propriétaires, lignage source → Bronze → Silver → Gold : OK. Démo relancée deux fois (idempotente).
 - Mémoire du profil governance : ≈ 2,6 Go mesurés (limites 4,65 Go).
 - Non vérifié par l'assistant : le rendu de l'interface web d'OpenMetadata dans un navigateur (tout est contrôlé par l'API).
+
+## Phase 9 : finalisation des livrables
+
+### Vérification visuelle des interfaces
+
+Jusqu'à la Phase 8, Superset, OpenMetadata et le tableau de bord Grafana n'avaient été contrôlés que par leurs API. La Phase 9 les
+ouvre dans un vrai navigateur (Chromium sans affichage, piloté par Playwright : `outils/livrables/captures.mjs`). Le script se
+connecte comme un utilisateur et attend que les graphiques soient chargés. Il échoue si une page affiche une erreur, « No data »
+ou une page de connexion. Les 15 captures sont dans `docs/captures/` (`make captures`, `make captures-governance`).
+
+Problèmes trouvés **uniquement** grâce à cette vérification visuelle :
+
+- **Superset : mise en page cassée**. À chaque démarrage, Superset réimporte le tableau de bord versionné (ZIP). L'import relie
+  chaque case de la grille à son graphique par l'**uuid** du graphique. Or les métadonnées écrites par `creer_dashboard.py` ne
+  contenaient que l'identifiant numérique. Résultat : une ligne en trop avec les 11 graphiques en double, et des cases sans titre.
+  L'API, elle, répondait correctement. Correctif : `uuid` et `sliceName` ajoutés aux métadonnées de chaque case, tableau de bord
+  reconstruit, ZIP réexporté (sans secret) ; le graphique « Pannes par ligne » est renommé « Pannes par site et type de machine »,
+  le nom qui correspond à ce qu'il affiche.
+- **MLflow : 7 exécutions « RUNNING » orphelines**, laissées par les arrêts brutaux de la Phase 5 (OOM, arrêt de Docker pendant
+  l'entraînement). Elles sont passées à l'état `KILLED` par l'API, avec un tag `note` qui explique pourquoi. Les métriques ne
+  sont pas modifiées.
+- **Grafana** : la connexion par en-tête HTTP renvoyait la page de connexion ; le script passe par le formulaire.
+- **MLflow** : une fenêtre de présentation du nouveau registre masquait la liste des versions. Son illustration contient
+  elle-même le texte « @ Champion » ; le script ferme la fenêtre et contrôle ensuite l'alias sur la vraie page.
+- **OpenMetadata** : le panneau latéral du lignage masquait une partie du graphe. Le script le ferme et produit une version
+  recadrée sur les nœuds.
+
+Remarque sur le tableau de bord : « Machines en alerte » vaut 0 sur la capture. Ce n'est pas un graphique vide : la plus forte
+probabilité (0,63) reste sous le seuil du champion (≈ 0,96, F1 maximal sur la validation). Le classement « machines à risque »
+reste exploitable. C'est expliqué dans le rapport (§ 7.1).
+
+### Rapport, schéma et diapositives
+
+- **Schéma** : exporté depuis la source Mermaid de `docs/architecture.md` avec mermaid-cli (fond blanc, échelle 3, 4 752 px de
+  large), puis utilisé dans la diapositive 4 et le rapport (§ 2.1).
+- **Rapport** : `rapport.md` reste la source unique. `construire_rapport.py` produit le PDF et le Word. Il n'y a pas de LaTeX sur
+  les postes, donc le PDF passe par pandoc → HTML → Chromium. Points notables :
+  - un premier rendu donnait 20 pages, parce que Chromium **réduisait toute la page** à cause d'un schéma plus large que la page
+    (corps ≈ 9 pt en réalité). Après correction (`img { max-width: 100% }`), le corps est bien à 11 pt ;
+  - les ligatures de Calibri (« ti », « fl ») sortaient en caractères nuls dans le texte du PDF : la recherche et le copier-coller
+    ne marchaient pas sur ces mots. Elles sont désactivées en CSS ;
+  - les sauts de page forcés entre sections portaient le rapport à 27 pages. Ils sont retirés de la version imprimée pour respecter
+    les 15 à 20 pages du cahier des charges. Résultat : 21 pages, dont la page de titre, la table des matières, 18 pages de contenu
+    (§ 1 à 11) et les annexes ;
+  - la table des matières du PDF est numérotée en deux passages : on imprime, on retrouve la page de chaque titre avec pypdf, puis
+    on réimprime.
+- **Word** : document de référence généré par le script (11 pt, A4, pied de page numéroté). La table des matières est un champ
+  Word, rempli à l'ouverture quand on accepte la mise à jour. Le nombre de pages Word n'a pas été mesuré, faute de Word ou de
+  LibreOffice sur le poste ; il est proche de celui du PDF.
+- **Diapositives** : 14 (Marp → PDF et PPTX). Le PPTX de Marp contient des images de diapositives, pas du texte modifiable : les
+  corrections se font dans `soutenance.md`. Marp n'arrive pas à piloter le Chromium de Playwright (délai dépassé), il utilise le
+  Chrome ou l'Edge du poste.
+
+### Limites
+
+- Les captures montrent l'état du 17/12/2026 ; il faut les refaire si les données ou les tableaux de bord changent.
+- Les numéros de page de `docs/rapport/conformite_cdc.md` sont à mettre à jour après chaque reconstruction du rapport.

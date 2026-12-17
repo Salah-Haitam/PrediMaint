@@ -2,11 +2,18 @@
 marp: true
 paginate: true
 title: PrediMaint — soutenance
+style: |
+  section { font-size: 27px; }
+  section.dense { font-size: 22px; }
+  section.dense h2 { margin-bottom: 0.2em; }
+  section.images p { text-align: center; margin: 0.3em 0; }
+  img[alt~="cadre"] { border: 1px solid #ccc; }
 ---
 
 <!--
-Support de soutenance (13 diapositives, ≈ 15 min + démonstration).
-Export : npx @marp-team/marp-cli docs/soutenance.md --pptx  (ou --pdf).
+Support de soutenance (14 diapositives, ≈ 15 min + démonstration).
+Export (depuis outils/livrables) : bash construire_slides.sh -> docs/soutenance.pdf et docs/soutenance.pptx.
+Les images viennent de docs/captures/ (captures.mjs et mermaid-cli).
 Les notes de l'orateur sont dans les commentaires HTML ; « Présente : » indique qui parle.
 -->
 
@@ -58,17 +65,16 @@ EMSI — Processus Décisionnel Big Data — décembre 2026
 
 ---
 
+<!-- _class: dense images -->
+
 ## 4. Architecture
 
-![bg right:55% fit](architecture.png)
+Kafka KRaft → **une** application Spark (6 requêtes) → Delta Lake sur MinIO **Bronze → Silver → Gold**
+→ cube Spark SQL, MLlib + MLflow, Superset · Airflow, Prometheus/Grafana, OpenMetadata · **11 Go de RAM**
 
-- Kafka KRaft → **une** application Spark, 6 requêtes
-- Delta Lake sur MinIO : **Bronze → Silver → Gold**
-- Gold → Spark SQL (cube), MLlib + MLflow, Superset
-- Airflow, Prometheus/Grafana, OpenMetadata
-- **11 Go de RAM** en local, chaque service limité
+![w:1180](captures/architecture.png)
 
-<!-- Présente : Haitam. Image : exporter le schéma Mermaid de docs/architecture.md (mermaid.live) en architecture.png. -->
+<!-- Présente : Haitam. Schéma exporté de docs/architecture.md (mermaid-cli). Suivre le chemin d'un relevé de gauche à droite. -->
 
 ---
 
@@ -139,7 +145,23 @@ EMSI — Processus Décisionnel Big Data — décembre 2026
 
 ---
 
-## 10. Restitution
+<!-- _class: dense images -->
+
+## 10. MLOps en images
+
+![cadre w:540](captures/airflow_dag_graphe.png) ![cadre w:540](captures/mlflow_registre_champion.png)
+
+Airflow : dernière exécution, 7 tâches en succès · MLflow : version 3 = alias `champion`, seuil et métriques en tags
+
+<!-- Présente : Haitam. Montrer l'enchaînement des tâches puis l'alias champion utilisé par le scoring. -->
+
+---
+
+<!-- _class: dense -->
+
+## 11. Restitution
+
+![bg right:42% fit](captures/superset_dashboard_analyste.png)
 
 - **Superset** (métier) : 11 graphiques, machines à risque demain ; lit Gold via **DuckDB** avec un compte **lecture seule sur `gold`** ; tableau de bord versionné et réimporté automatiquement
 - **Grafana** (technique) : débit Kafka, **lag du streaming** (listener Spark), valeurs capteurs en direct
@@ -149,18 +171,22 @@ EMSI — Processus Décisionnel Big Data — décembre 2026
 
 ---
 
-## 11. Gouvernance et RGPD
+<!-- _class: dense images -->
+
+## 12. Gouvernance et RGPD
 
 - **Droit à l'oubli de bout en bout** : Postgres → tombstone + compaction Kafka → Silver/Gold → Bronze → `VACUUM` du time travel
   - 0 valeur personnelle restante (ni le hash), `versionAsOf 0` impossible, registre d'effacement
 - Accès : MinIO 18/18, rôle Superset **Analyste** en lecture seule (6/6)
 - **OpenMetadata** : connecteur **Delta Lake natif** (23 tables), tags PII, glossaire MTBF/MTTR, propriétaires, **lignage** source → Gold
 
+![cadre w:1050](captures/openmetadata_lignage_techniciens_zoom.png)
+
 <!-- Présente : Haitam. Phrase clé : « Kappa garde tout ; il faut donc effacer à chaque endroit où la donnée a été copiée. » -->
 
 ---
 
-## 12. Limites et bilan
+## 13. Limites et bilan
 
 - Données synthétiques ; 1 broker, 1 worker ; rétention infinie ; cube réécrit en entier
 - Ce qui marche, mesuré : rejeu, exactly-once, qualité, ML sans fuite, promotion contrôlée, effacement RGPD vérifié

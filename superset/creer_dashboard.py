@@ -132,7 +132,7 @@ def main() -> None:
                           all_columns=["site", "nb_machines", "nb_pannes", "mttr_h", "mtbf_h", "disponibilite",
                                        "cout_total"],
                           order_by_cols=[json.dumps(["nb_pannes", False])], row_limit=10),
-        "ligne": graphique("Pannes par ligne", "echarts_timeseries_bar", "pannes_detail",
+        "ligne": graphique("Pannes par site et type de machine", "echarts_timeseries_bar", "pannes_detail",
                            x_axis="site", groupby=["type_machine"], metrics=[metrique("SUM(nb_pannes)", "Pannes")],
                            stack="Stack", show_legend=True, rich_tooltip=True, row_limit=1000,
                            x_axis_title="Site", y_axis_title="Pannes"),
@@ -159,6 +159,11 @@ def main() -> None:
               [("site", 6), ("ligne", 6)],
               [("mois", 8), ("type", 4)],
               [("risque", 6), ("machines", 6)]]
+    # uuid + nom de chaque graphique : à l'import du ZIP (démarrage de Superset), les graphiques sont
+    # rattachés à la mise en page PAR UUID ; sans uuid, Superset les croit absents et les ajoute tous
+    # dans une ligne supplémentaire (graphiques en double, sans titre dans la grille).
+    infos = {c["id"]: c for c in api.appel(
+        "GET", "chart/?q=(columns:!(id,uuid,slice_name),page_size:100)")["result"]}
     pos = {"DASHBOARD_VERSION_KEY": "v2",
            "ROOT_ID": {"type": "ROOT", "id": "ROOT_ID", "children": ["GRID_ID"]},
            "HEADER_ID": {"type": "HEADER", "id": "HEADER_ID", "meta": {"text": TITRE}},
@@ -172,7 +177,9 @@ def main() -> None:
             cid = f"CHART-{cle}"
             pos[rid]["children"].append(cid)
             pos[cid] = {"type": "CHART", "id": cid, "children": [], "parents": ["ROOT_ID", "GRID_ID", rid],
-                        "meta": {"chartId": g[cle], "width": largeur, "height": 26 if n == 1 else 60}}
+                        "meta": {"chartId": g[cle], "uuid": infos[g[cle]]["uuid"],
+                                 "sliceName": infos[g[cle]]["slice_name"],
+                                 "width": largeur, "height": 26 if n == 1 else 60}}
     tableau = api.appel("POST", "dashboard/", json={
         "dashboard_title": TITRE, "slug": SLUG, "published": True,
         "position_json": json.dumps(pos),
