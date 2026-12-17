@@ -17,7 +17,7 @@ COMPOSE := docker compose --env-file .env --env-file docker/versions.env
         generate-data generate-history load-history simulator simulator-stop \
         kafka-offsets kafka-sample demo replay governance demo-governance \
         ingestion streaming cdc-register cdc-status cdc-reset verif-bronze test-silver verif-silver spark-job \
-        replay-rapport gold-cube verif-gold
+        replay-rapport gold-cube verif-gold mlflow ml-features ml-train ml-score ml verif-ml
 
 # Lance un script PySpark ponctuel sur le cluster (ex. make spark-job JOB=tests/verif_bronze.py)
 SPARK_SUBMIT = $(COMPOSE) --profile processing --profile tools run --rm -T spark-client \
@@ -30,8 +30,8 @@ help: ## Affiche cette aide
 # -----------------------------------------------------------------------------
 # Environnement
 # -----------------------------------------------------------------------------
-env: ## Crée .env depuis .env.example avec des mots de passe aléatoires
-	@if [ -f .env ]; then echo ".env existe déjà : rien à faire."; exit 0; fi
+env: ## Crée .env (secrets aléatoires) ou ajoute à un .env existant les nouvelles clés de .env.example
+	@if [ -f .env ]; then bash scripts/env_update.sh; exit 0; fi
 	@cp .env.example .env
 	@# Chaque valeur "change_me_xxx" est remplacée par un secret aléatoire
 	@while grep -q 'change_me_' .env; do \
@@ -149,6 +149,24 @@ gold-cube: check-env ## Reconstruit le cube et les KPI Gold en batch (même code
 
 verif-gold: check-env ## Test : cube, ROLLUP, KPI cohérents et watermark actif sur le live
 	$(call SPARK_SUBMIT,tests/verif_gold.py)
+
+# --- Machine learning (Phase 4) ------------------------------------------------
+mlflow: check-env ## Démarre le serveur MLflow (http://localhost:5000)
+	$(COMPOSE) --profile orchestration up -d --build mlflow
+
+ml-features: check-env ## Construit gold/features_ml (fenêtres passées uniquement, label panne < 24 h)
+	$(call SPARK_SUBMIT,ml/features.py)
+
+ml-train: check-env ## Entraîne baseline + LR + GBT, journalise dans MLflow, alias « champion »
+	$(call SPARK_SUBMIT,ml/entrainement.py)
+
+ml-score: check-env ## Score les 7 derniers jours avec le champion -> gold/predictions
+	$(call SPARK_SUBMIT,ml/scoring.py)
+
+ml: ml-features ml-train ml-score ## Chaîne ML complète (features, entraînement, scoring)
+
+verif-ml: check-env ## Test : anti-fuite des features, découpage temporel, champion, table predictions
+	$(call SPARK_SUBMIT,tests/verif_ml.py)
 
 demo: ## (Phase 8) Démonstration de bout en bout
 	@echo "À venir en Phase 8."

@@ -74,16 +74,20 @@ init_minio() {
   # --- Politiques d'accès (fichiers JSON versionnés dans scripts/minio/) ----
   mc admin policy create local spark-rw /scripts/minio/policy-spark-rw.json
   mc admin policy create local bi-ro    /scripts/minio/policy-bi-ro.json
+  mc admin policy create local mlflow-rw /scripts/minio/policy-mlflow-rw.json
 
   # --- Utilisateurs applicatifs (la commande met à jour s'ils existent) -----
   mc admin user add local "$MINIO_SPARK_RW_USER" "$MINIO_SPARK_RW_PASSWORD"
   mc admin user add local "$MINIO_BI_RO_USER"    "$MINIO_BI_RO_PASSWORD"
+  mc admin user add local "$MINIO_MLFLOW_USER"   "$MINIO_MLFLOW_PASSWORD"
 
   # Attache la politique ; renvoie une erreur si elle l'est déjà -> on l'ignore
   mc admin policy attach local spark-rw --user "$MINIO_SPARK_RW_USER" 2>/dev/null \
     || echo ">> politique spark-rw déjà attachée à ${MINIO_SPARK_RW_USER}"
   mc admin policy attach local bi-ro --user "$MINIO_BI_RO_USER" 2>/dev/null \
     || echo ">> politique bi-ro déjà attachée à ${MINIO_BI_RO_USER}"
+  mc admin policy attach local mlflow-rw --user "$MINIO_MLFLOW_USER" 2>/dev/null \
+    || echo ">> politique mlflow-rw déjà attachée à ${MINIO_MLFLOW_USER}"
 
   echo ">> Buckets présents :"
   mc ls local

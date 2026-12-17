@@ -105,15 +105,34 @@ WSL2 est limité à `memory=12GB`, avec `swap=8GB` (cf. `docs/wslconfig.example`
 | minio | 0,5 Go | |
 | spark-master | 0,35 Go | `SPARK_DAEMON_MEMORY=256m` : il ne fait que coordonner |
 | spark-worker | **3 Go** | voir le calcul ci-dessous |
-| spark-streaming (driver) | 1,5 Go | une seule application pour Bronze, Silver et Gold ; relevé de 1 à 1,5 Go en Phase 2 (mesuré : ≈ 1 Go avec 4 requêtes et Great Expectations) |
+| spark-streaming (driver) | 1,5 Go | une seule application pour Bronze, Silver et Gold ; relevé de 1 à 1,5 Go en Phase 2 ; heap 640m (mesuré : ≈ 1,25 Go avec 6 requêtes et Great Expectations) |
 | airflow | 1,6 Go | porte le driver des jobs batch (option A) ; `AIRFLOW__WEBSERVER__WORKERS=1` |
-| mlflow | 0,3 Go | |
+| mlflow | 0,3 Go | 1 worker ; mesuré : 256 Mo |
 | superset | 1 Go | 2 workers gunicorn |
 | prometheus | 0,25 Go | |
 | grafana | 0,25 Go | |
 | kafka-exporter | 0,1 Go | |
 | iot-simulator + intervention-writer | 0,064 + 0,064 Go | mesuré : 22 Mo + 28 Mo |
 | **Total** | **≈ 11,0 Go** | |
+
+**Compensation du driver streaming (1 → 1,5 Go, Phase 2)** : kafka 1 → 0,8 Go, iot-simulator 128 → 64 Mo,
+intervention-writer 96 → 64 Mo, prometheus 0,3 → 0,25 Go, airflow 1,8 → 1,6 Go. Total : 10,98 Go.
+
+**Mesure réelle (17/12/2026, `docker stats`)**, avec les services de `full` qui existent déjà (socle + ingestion + processing) :
+
+| Service | Mesuré | Limite |
+|---|---|---|
+| spark-worker | 1,96 Go | 3 Go |
+| spark-streaming | 1,25 Go | 1,5 Go |
+| minio | 444 Mo | 512 Mo |
+| kafka | 436 Mo | 800 Mo |
+| kafka-connect | 392 Mo | 600 Mo |
+| spark-master | 157 Mo | 350 Mo |
+| postgres | 43 Mo | 600 Mo |
+| iot-simulator + intervention-writer | 27 Mo | 128 Mo |
+| **Total** | **≈ 4,7 Go** | 7,4 Go de limites |
+
+La mesure du profil `full` complet sera faite quand Airflow (Phase 5), Superset, Prometheus et Grafana (Phase 6) existeront.
 
 Profil `governance`, lancé seul avec postgres et minio : OpenMetadata (≈ 2,5 Go) + OpenSearch (≈ 1 Go, heap 512 Mo) + postgres + minio,
 soit environ 4,6 Go, sous la barre des 6 Go.
@@ -148,17 +167,22 @@ n'attend donc jamais de cœurs libres.
 Côté **Spark**, en mode standalone, `SPARK_WORKER_MEMORY` ne compte que le heap des executors :
 
 ```
-SPARK_WORKER_MEMORY = 2g = 1g (executor streaming) + 1g (executor batch)
+SPARK_WORKER_MEMORY = 2g ≥ 1g (executor streaming) + 768m (executor batch)
 ```
+
+Depuis la Phase 4, les jobs batch utilisent des executors de **768 Mo** (`spark-defaults.conf`) ; l'application streaming garde
+1 Go (fixé dans sa commande). Raison : un executor de 1 Go de tas occupait en réalité ≈ 1,5 Go, et le worker a été tué (OOM) pendant
+l'entraînement. Le hors tas est maintenant plafonné (métaspace 320 Mo, code cache 96 Mo, mémoire directe 192 Mo, buffers Netty
+sur le tas, `MALLOC_ARENA_MAX=2`). Pic mesuré pendant l'entraînement : **2,86 Go sur 3 Go**.
 
 Côté **conteneur Docker**, il faut compter toute la mémoire réelle :
 
 | Poste | Mémoire |
 |---|---|
-| Heap des 2 executors | 2 × 1 Go |
-| Hors heap des 2 executors (métaspace, buffers Netty, processus Python) | ≈ 2 × 300 Mo |
+| Heap des 2 executors | 1 Go (streaming) + 0,75 Go (batch) |
+| Hors heap des 2 executors (métaspace, buffers Netty, processus Python) | ≈ 2 × 450 Mo (mesuré en Phase 4, avec les plafonds) |
 | JVM du worker (`SPARK_DAEMON_MEMORY=256m`) | ≈ 200 Mo |
-| **Total** | **≈ 2,8 Go**, d'où `mem_limit` à **3 Go** |
+| **Total** | **≈ 2,85 Go** (mesuré : 2,86 Go), d'où `mem_limit` à **3 Go** |
 
 Avec 2,5 Go, le noyau tuerait le conteneur (OOM-kill) dès que les deux executors seraient chargés en même temps.
 
@@ -166,5 +190,5 @@ Les drivers ne tournent pas dans le worker :
 
 | Driver | Où il tourne | Mémoire |
 |---|---|---|
-| Application streaming | conteneur dédié | 1 Go |
+| Application streaming | conteneur dédié | 1,5 Go (tas 640 Mo) |
 | Jobs batch | conteneur Airflow | `spark.driver.memory=512m` |

@@ -58,6 +58,9 @@ x-spark-s3-env: &spark-s3-env
   PYTHONPATH: /opt/spark_jobs:/opt
   PII_SALT: ${PII_SALT}
   GX_ANALYTICS_ENABLED: "false"    # Great Expectations : aucun envoi de télémétrie
+  MLFLOW_TRACKING_URI: http://mlflow:5000
+  MALLOC_ARENA_MAX: "2"             # moins de fragmentation mémoire (JVM multi-threads)
+  GIT_PYTHON_REFRESH: quiet        # MLflow : pas de git dans le conteneur, pas d'avertissement
 
 services:
 
@@ -188,6 +191,8 @@ services:
       MINIO_SPARK_RW_PASSWORD: ${MINIO_SPARK_RW_PASSWORD}
       MINIO_BI_RO_USER: ${MINIO_BI_RO_USER}
       MINIO_BI_RO_PASSWORD: ${MINIO_BI_RO_PASSWORD}
+      MINIO_MLFLOW_USER: ${MINIO_MLFLOW_USER}
+      MINIO_MLFLOW_PASSWORD: ${MINIO_MLFLOW_PASSWORD}
     volumes:
       - ./scripts:/scripts:ro
     depends_on:
@@ -258,7 +263,7 @@ services:
         required: false
       minio:
         condition: service_healthy
-    mem_limit: 1g
+    mem_limit: 1536m                 # driver batch : GBT + MLflow + pandas (> 1 Go mesuré)
     restart: "no"
 
   # Application streaming UNIQUE (Bronze + Silver + Gold) : un driver de 1 Go,
@@ -270,10 +275,9 @@ services:
     # mémoire directe) pour que JVM + Python (Great Expectations) tiennent dans mem_limit.
     # retained* : l'interface Spark ne garde que les derniers jobs/étapes (une application
     # streaming en accumule des milliers, qui finissent par saturer le tas du driver).
-    command: ["bash", "-c", "exec /opt/spark/bin/spark-submit --conf spark.driver.host=spark-streaming --conf spark.driver.memory=640m --conf spark.ui.retainedJobs=200 --conf spark.ui.retainedStages=200 --conf spark.ui.retainedTasks=20000 --conf spark.sql.ui.retainedExecutions=100 --conf spark.sql.streaming.ui.retainedQueries=20 --conf spark.sql.streaming.ui.retainedProgressUpdates=60 --conf 'spark.driver.extraJavaOptions=-XX:MaxMetaspaceSize=384m -XX:ReservedCodeCacheSize=64m -XX:MaxDirectMemorySize=128m -Xss512k' /opt/spark_jobs/streaming_app.py"]
+    command: ["bash", "-c", "exec /opt/spark/bin/spark-submit --conf spark.driver.host=spark-streaming --conf spark.driver.memory=640m --conf spark.executor.memory=1g --conf spark.ui.retainedJobs=200 --conf spark.ui.retainedStages=200 --conf spark.ui.retainedTasks=20000 --conf spark.sql.ui.retainedExecutions=100 --conf spark.sql.streaming.ui.retainedQueries=20 --conf spark.sql.streaming.ui.retainedProgressUpdates=60 --conf 'spark.driver.extraJavaOptions=-XX:MaxMetaspaceSize=384m -XX:ReservedCodeCacheSize=64m -XX:MaxDirectMemorySize=128m -Xss512k' /opt/spark_jobs/streaming_app.py"]
     environment:
       <<: *spark-s3-env
-      MALLOC_ARENA_MAX: "2"           # limite la fragmentation mémoire de la glibc (threads JVM)
     ports:
       - "127.0.0.1:4040:4040"        # interface Spark de l'application streaming
     depends_on:
@@ -292,6 +296,48 @@ services:
       retries: 5
       start_period: 60s
     mem_limit: 1536m                 # 4 requêtes (Bronze x2, Silver x2) + Great Expectations
+    restart: unless-stopped
+
+  # ===========================================================================
+  # PROFIL orchestration : MLflow (Phase 4) ; Airflow viendra en Phase 5
+  # ===========================================================================
+
+  # Serveur MLflow : suivi des entraînements + Model Registry (alias "champion").
+  # Métadonnées dans la base Postgres "mlflow", artefacts dans le bucket MinIO "mlflow",
+  # servis par le serveur lui-même (les jobs Spark n'ont pas besoin d'identifiants S3).
+  mlflow:
+    image: ${MLFLOW_IMAGE}
+    build:
+      context: ./docker/mlflow
+      args:
+        MLFLOW_BASE_IMAGE: ${MLFLOW_BASE_IMAGE}
+    profiles: ["orchestration", "full"]
+    command:
+      - sh
+      - -c
+      - >-
+        exec mlflow server --host 0.0.0.0 --port 5000 --workers 1
+        --backend-store-uri "postgresql+psycopg2://mlflow:$${MLFLOW_DB_PASSWORD}@postgres:5432/mlflow"
+        --serve-artifacts --artifacts-destination s3://mlflow/artifacts
+    environment:
+      MLFLOW_DB_PASSWORD: ${MLFLOW_DB_PASSWORD}
+      MLFLOW_S3_ENDPOINT_URL: http://minio:9000
+      AWS_ACCESS_KEY_ID: ${MINIO_MLFLOW_USER}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_MLFLOW_PASSWORD}
+    ports:
+      - "127.0.0.1:5000:5000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      init-minio:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health', timeout=4)"]
+      interval: 20s
+      timeout: 6s
+      retries: 5
+      start_period: 40s
+    mem_limit: 300m
     restart: unless-stopped
 
   # ===========================================================================

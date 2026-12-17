@@ -1,5 +1,7 @@
 # Dépendances Python des jobs Spark (driver et executors), versions figées.
+# mlflow-skinny : client MLflow des jobs ML (suivi, registre, chargement du modèle).
 # numpy/pandas : mêmes versions que le générateur de données.
 great_expectations==1.25.0
 numpy==1.26.4
 pandas==2.2.3
+mlflow-skinny==2.22.5
