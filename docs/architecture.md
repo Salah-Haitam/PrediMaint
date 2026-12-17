@@ -17,8 +17,8 @@ flowchart LR
     T_HIST[["iot.sensors.history<br/>rétention infinie"]]
   end
 
-  subgraph SPK["Spark Structured Streaming — UNE application, LOGIC_VERSION"]
-    BR["Bronze<br/>brut + ingestion_ts + source"]
+  subgraph SPK["Spark Structured Streaming — UNE application, 6 requêtes"]
+    BR["Bronze (version fixe)<br/>archive brute + ingestion_ts + source"]
     GE{"Great Expectations<br/>(foreachBatch)"}
     SI["Silver<br/>nettoyé, dédupliqué,<br/>pseudonymisé"]
     Q["Quarantaine"]
@@ -55,7 +55,9 @@ flowchart LR
   T_CDC --> BR
   T_RAW --> BR
   T_HIST --> BR
-  BR --> GE
+  T_CDC -- "relu depuis l'offset 0<br/>à chaque LOGIC_VERSION" --> GE
+  T_RAW --> GE
+  T_HIST --> GE
   GE -- "valide" --> SI
   GE -- "invalide" --> Q
   SI --> GO
@@ -73,8 +75,13 @@ flowchart LR
   AF -. "orchestre" .-> SQL
   AF -. "orchestre" .-> ML
   T_RAW -.-> PROM --> GRA
+  SPK -. "lag, débit (listener)" .-> PROM
   LAKE -.-> OM
+  PG -.-> OM
 ```
+
+**Bronze** est l'archive brute (jamais rejouée). **Silver et Gold relisent Kafka directement** : c'est ce qui rend le rejeu
+fidèle à Kappa.
 
 **Rejeu Kappa** : on modifie la logique et on incrémente `LOGIC_VERSION`. L'application utilise alors un **nouveau** répertoire de
 checkpoint (`s3a://checkpoints/<job>/v<N+1>/`), qui est vide. Elle relit donc Kafka depuis l'offset 0 (`startingOffsets=earliest`)

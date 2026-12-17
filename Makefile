@@ -219,8 +219,8 @@ verif-acces: check-env ## Matrice des droits MinIO (spark_rw, bi_ro, mlflow_rw)
 verif-roles: check-env ## Rôle Superset Analyste : lecture OK, écriture et SQL Lab refusés
 	python scripts/verif_superset_roles.py
 
-demo: ## (Phase 8) Démonstration de bout en bout
-	@echo "À venir en Phase 8."
+demo: ## Met toute la plateforme en état de démonstration (idempotent) et affiche le bilan
+	bash scripts/demo.sh
 
 governance: check-env ## Démarre OpenMetadata (profil governance) après avoir arrêté full
 	bash scripts/governance.sh

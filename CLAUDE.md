@@ -247,7 +247,7 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
 - [X]  Phase 5 : DAG Airflow de bout en bout
 - [X]  Phase 6 : Superset, Grafana et Prometheus
 - [X]  Phase 7 : gouvernance (OpenMetadata), RGPD, sécurité
-- [ ]  Phase 8 : README, `make demo`, notes pour le rapport et les slides
+- [X]  Phase 8 : README, `make demo`, notes pour le rapport et les slides
 
 ## 12. Règles de travail
 
@@ -592,6 +592,35 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
   - retour au profil `full` : 15 services `healthy`, streaming reparti des checkpoints.
 - Limite : interface web d'OpenMetadata non vérifiée dans un navigateur par l'assistant (contrôles par l'API).
 - Guide : `docs/guides/phase-7.md`.
+
+### Phase 8 (terminée)
+
+- Tâches :
+
+  | Tâche | Branche | Fait par | Relu par | État |
+  | --- | --- | --- | --- | --- |
+  | README, `make demo`, intégration | `phase-8-livrables` | Haitam SALAH-EDDINE (avec assistant) | tous (à confirmer) | fusionné |
+  | Rapport et diapositives (brouillons) | `phase-8-livrables` | Haitam (avec assistant) — chacun complète ses parties | tous (à faire) | fusionné |
+- Fait :
+
+  - `scripts/demo.sh` (`make demo`, idempotent : images, `full` + ingestion, healthchecks, historique, lag, champion ou DAG,
+    contrôles d'accès, bilan) ;
+  - `docs/rapport/rapport.md` (≈ 5 000 mots, 11 sections + 2 annexes, phrase de méthodologie sur l'assistant de code) et
+    `docs/rapport/README.md` (conversion pandoc) ; `docs/soutenance.md` (13 diapositives Marp, qui présente quoi) ;
+    `docs/demo_script.md` (12 min, préparation, plan B) ; `docs/fiche_contribution.md` ; `docs/fiche_proposition.md` ;
+  - README (état, démonstration, livrables) ; schéma d'architecture corrigé (Silver et Gold relisent Kafka) ; guide
+    `docs/guides/phase-8.md` ; `preuves/` ignoré par Git.
+- Décisions :
+
+  - fiche de contribution fondée sur l'historique Git : tous les commits et PR viennent du compte de Haitam, aucune relecture
+    enregistrée sur GitHub ; les relectures « après coup » sont marquées « à confirmer » ; chaque membre complète sa section ;
+  - le droit à l'oubli (≈ 8 min) et OpenMetadata (arrêt de `full`) sont montrés par des journaux et captures préparés la veille,
+    avec une option en direct.
+- Vérifié : `make demo` en 40 s sur la plateforme démarrée (15 services healthy, 6 457 773 messages d'historique, lag 0,
+  champion v3, droits MinIO et rôle Analyste conformes, 4/4 cibles Prometheus).
+- Reste à faire par le trinôme : relectures, sections personnelles du rapport et de la fiche de contribution, image
+  `architecture.png` pour la diapositive 4, mise en page Word/PDF, répétition, vidéo de secours.
+- Guide : `docs/guides/phase-8.md`.
 
 ### Règle de travail modifiée (16/12/2026, validée par Haitam)
 

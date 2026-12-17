@@ -6,7 +6,42 @@ Airflow et MLflow, Superset, Grafana, et OpenMetadata.
 
 **Question prédictive** : la machine va-t-elle tomber en panne dans les prochaines 24 h ?
 
-> État : Phase 0 terminée ; Phase 1 en cours (générateurs : branche `phase-1-generateurs`). Voir `CLAUDE.md` pour le plan complet.
+> État : **projet terminé** (phases 0 à 8). Plan, décisions et journal : `CLAUDE.md`.
+
+## Démonstration en une commande
+
+```bash
+make env     # une fois : .env avec des secrets aléatoires (jamais versionné)
+make demo    # met toute la plateforme en état de démonstration et affiche le bilan
+```
+
+`make demo` est idempotent ; il saute chaque étape déjà faite :
+
+1. construit les images ;
+2. démarre le profil `full` et l'ingestion ;
+3. attend les healthchecks ;
+4. génère l'historique et le rejoue dans Kafka s'il est absent ;
+5. vérifie le retard du streaming ;
+6. lance le DAG d'apprentissage s'il n'y a pas encore de modèle champion ;
+7. contrôle les droits d'accès ;
+8. affiche les adresses des interfaces.
+
+Durée : environ 45 minutes la première fois sur une machine neuve, 40 secondes ensuite. Le déroulé minuté de la soutenance est
+dans `docs/demo_script.md`.
+
+## Livrables
+
+| Livrable | Fichier |
+|---|---|
+| Rapport technique (brouillon Markdown, 15 à 20 pages) | `docs/rapport/rapport.md` |
+| Support de soutenance (13 diapositives, Marp) | `docs/soutenance.md` |
+| Script de démonstration minuté, avec plan B | `docs/demo_script.md` |
+| Fiche de contribution individuelle | `docs/fiche_contribution.md` |
+| Fiche de proposition | `docs/fiche_proposition.md` |
+| Architecture, budget mémoire | `docs/architecture.md` |
+| Choix, incidents et limites, phase par phase | `docs/notes_rapport.md` |
+| Guides par phase (explication, démonstration, questions du jury) | `docs/guides/phase-N.md` |
+| Registre RGPD | `governance/registre_rgpd.md` |
 
 ## Prérequis
 
@@ -159,10 +194,10 @@ Sans `make`, `scripts/compose.sh` remplace `docker compose`. Il passe `.env` et 
 
 | Dossier | Contenu |
 |---|---|
-| `docker/` | `versions.env` (source unique des versions), Dockerfile Spark, init Postgres |
-| `scripts/` | `init.sh` (topics, buckets, politiques), `check_phase0.sh`, `compose.sh` |
+| `docker/` | `versions.env` (source unique des versions), Dockerfiles (Spark, Airflow, Superset, ingestion OpenMetadata), init Postgres |
+| `scripts/` | `init.sh` (topics, buckets, politiques), `demo.sh`, `replay.sh`, `droit_oubli.sh`, `governance.sh`, contrôles d'accès |
 | `spark_jobs/` | jobs Bronze, Silver, Gold et ML (plus `smoke_test.py`) |
-| `docs/` | `architecture.md` (schéma, budget RAM), `notes_rapport.md` |
+| `docs/` | architecture, notes pour le rapport, guides par phase, rapport, soutenance, démonstration, fiches |
 | `data_generator/`, `ingestion/`, `quality/`, `airflow/`, `monitoring/`, `superset/` | générateurs, CDC, qualité, DAG, supervision, tableau de bord et rôles |
 | `governance/` | registre RGPD, droit à l'oubli, démo et contrôle OpenMetadata |
 
