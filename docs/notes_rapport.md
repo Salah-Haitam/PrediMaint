@@ -633,4 +633,17 @@
 | Réactiver le DAG fait créer par le scheduler l'exécution de la dernière échéance (03:00), **en plus** de l'exécution déclenchée à la main : le DAG tournait deux fois | `scripts/airflow_run.sh` (`make airflow-run`) : on réactive, on attend quelques secondes, et on ne déclenche à la main que si aucune exécution n'a démarré |
 | `docker compose up --build airflow` a aussi reconstruit l'image Spark et **recréé spark-master** : l'application streaming a perdu son master | Son chien de garde l'a relancée en 3 minutes, sans perte (checkpoints). `make airflow` construit maintenant seulement l'image Airflow, puis lance `up` sans `--build` |
 | Driver d'entraînement **OOM-kill** (code -9) dans le conteneur Airflow limité à 1,6 Go | Mesures : Airflow ≈ 650 Mo + driver ≈ 1,2 Go. Limite à 2,1 Go, compensée ailleurs (cf. `docs/architecture.md` §3) ; total `full` inchangé (10,98 Go) |
+| `docker compose run spark-client` (tests ponctuels) a **recréé spark-master** alors qu'il tournait : Compose vérifie les dépendances du service lancé et peut décider de les recréer. L'application streaming a perdu ses executors | Le chien de garde l'a relancée 3 min plus tard (vérifié). Correction : `--no-deps` sur tous les `run` de spark-client (Makefile) ; ces jobs supposent que le cluster tourne déjà |
+| Docker Desktop arrêté **pendant** l'entraînement (exécution `manual__validation_phase5`) | Au redémarrage, le scheduler a détecté la tâche orpheline et l'a relancée seule (tentative 2) ; l'exécution s'est terminée en succès : c'est la reprise sur incident attendue d'Airflow |
 | Mes premières boucles de surveillance appelaient la CLI `airflow` **dans** le conteneur (≈ 150 Mo par appel) : elles ajoutaient elles-mêmes de la pression mémoire | Surveillance par les compteurs du cgroup (`memory.stat`, `memory.peak`, `memory.events`) et par les fichiers de logs |
+
+### Vérifications (Phase 5)
+- `.wslconfig` appliqué : Docker voit **11,68 GiB** (avant : 7,57 GiB, le fichier n'existait pas).
+- Deux exécutions complètes du DAG en **succès** :
+  - `scheduled__2026-12-17T03:00:00+00:00` : entraînement réussi à la 3e tentative (les 2 premières, à 1,6 Go : OOM) ; GBT promu en v2 ;
+  - `manual__validation_phase5` : interrompue par l'arrêt de Docker, reprise automatiquement, puis succès ; GBT promu en v3
+    (F1 de test 0,779, AUC 0,930), scoring de 574 heures-machine.
+- Mémoire du conteneur Airflow : ≈ 570 Mo au repos, pic de mémoire anonyme ≈ 1,76 Go pendant l'entraînement (limite 2,1 Go), 0 OOM.
+- `make verif-ml` toujours OK (alias `champion` = v3) ; `verif-bronze`, `verif-silver` et `verif-gold` OK après le redémarrage.
+- Limite : `make ml-train` (entraînement puis `registre.py tout`) n'a pas été rejoué en entier ; `registre.py evaluer` a été testé
+  depuis l'image Spark.

@@ -98,7 +98,9 @@ make airflow-status            # état des exécutions
 3. Ouvrir l'onglet **XCom** de `evaluation` : la décision JSON.
 4. Aller dans MLflow (port 5000) : un nouveau lot de 3 runs, et une nouvelle version de `predimaint_panne_24h` avec l'alias `champion`.
 5. Montrer une **reprise** : arrêter le worker Spark pendant `gold_cube` (`docker compose stop spark-worker`), puis le relancer. La
-   tâche passe en `up_for_retry` (jaune), puis réussit à la tentative suivante.
+   tâche passe en `up_for_retry` (jaune), puis réussit à la tentative suivante. Exemple réel du 17/12 : Docker s'est arrêté
+   en plein entraînement ; au redémarrage, Airflow a relancé la tâche seul et l'exécution a fini en succès (onglet « Task
+   Tries » de `entrainement`).
 
 ## 7. Questions probables du jury
 

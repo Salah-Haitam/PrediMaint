@@ -243,7 +243,7 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
 - [X]  Phase 2 : Silver avec Great Expectations, quarantaine, pseudonymisation
 - [X]  Phase 3 : Gold (cube et KPI), démo du rejeu Kappa
 - [X]  Phase 4 : features, MLlib (2 modèles), MLflow
-- [ ]  Phase 5 : DAG Airflow de bout en bout
+- [X]  Phase 5 : DAG Airflow de bout en bout
 - [ ]  Phase 6 : Superset, Grafana et Prometheus
 - [ ]  Phase 7 : gouvernance (OpenMetadata), RGPD, sécurité
 - [ ]  Phase 8 : README, `make demo`, notes pour le rapport et les slides
@@ -482,33 +482,38 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
 - Vérifié (`verif-ml`) : 0 différence au test anti-fuite, positifs 3,05 %, périodes disjointes, champion avec seuil, 390 prédictions.
 - Guide : `docs/guides/phase-4.md`.
 
-### Phase 5 (EN COURS — pause du 17/12/2026 à 11:35 pour appliquer `.wslconfig`)
+### Phase 5 (terminée)
 
-- Branche `phase-5-airflow` (commit « wip: pause avant augmentation RAM »), pas encore de PR.
-- Tâche : DAG Airflow — Fait par : Haitam SALAH-EDDINE (avec assistant), relu par : Rim ZAKI (après coup).
+- Tâches :
+
+  | Tâche | Branche | Fait par | Relu par | État |
+  | --- | --- | --- | --- | --- |
+  | DAG Airflow | `phase-5-airflow` | Haitam SALAH-EDDINE (avec assistant) | Rim ZAKI (après coup) | fusionné |
 - Fait :
 
   - image `docker/airflow/Dockerfile` (option A : Airflow 2.10.5 Python 3.10, Java 17, venv `/opt/venv-spark` avec pyspark 3.5.10,
     delta, requirements Spark, mêmes jars, même `spark-defaults.conf`) ; `docker/airflow/demarrer.sh` (migration, admin,
-    scheduler `--skip-serve-logs` + webserver dans un conteneur) ; service `airflow` (profils orchestration/full, 2,1 Go) ;
-  - `.env.example` : `AIRFLOW_ADMIN_PASSWORD`, `AIRFLOW_WEBSERVER_SECRET`, `AIRFLOW_FERNET_SECRET` (ajoutés au `.env` local) ;
+    scheduler `--skip-serve-logs` + webserver dans un conteneur, LocalExecutor, `PARALLELISM=1`) ; service `airflow` (2,1 Go) ;
+  - `.env.example` : `AIRFLOW_ADMIN_PASSWORD`, `AIRFLOW_WEBSERVER_SECRET`, `AIRFLOW_FERNET_SECRET` (clé Fernet dérivée) ;
   - DAG `airflow/dags/predimaint_pipeline.py` : controles_qualite → gold_cube → features → entrainement → evaluation →
-    enregistrement → scoring (03:00 UTC, retries 2, série) ;
-  - `spark_jobs/qualite/controles_lot.py` + suites batch dans `quality/suites.py` ; `spark_jobs/ml/registre.py`
-    (évaluer / enregistrer / tout) ; `entrainement.py` ne fait plus l'enregistrement (tag `lot`) ;
-  - Makefile : `qualite`, `airflow`, `airflow-run` (`scripts/airflow_run.sh`), `airflow-status`, `ml-train` enchaîne `registre.py tout` ;
-  - budget : airflow 1,6 → 2,1 Go compensé (postgres 0,4, kafka 0,7, superset 0,9, grafana 0,2, kafka-exporter 0,05) dans
-    `docker-compose.yml`, `docs/architecture.md`, §8 ci-dessus ; notes Phase 5 dans `notes_rapport.md` ; guide `docs/guides/phase-5.md` (brouillon).
-- Test en cours au moment de la pause (exécution `scheduled__2026-12-17T03:00:00+00:00`, DAG mis en **pause**) :
-  controles_qualite, gold_cube, features : SUCCESS ; entrainement : SUCCESS à la 3e tentative (les 2 premières : OOM-kill à 1,6 Go ;
-  à 2,1 Go : pic anon 1,63 Go, 0 OOM) ; evaluation, enregistrement, scoring : **pas encore exécutés**.
-- Reste à faire :
-  1. après redémarrage : `make up`, `make streaming`, `make simulator`, `make airflow` (vérifier que `.wslconfig` donne ≈ 12 Go à Docker) ;
-  2. relancer le DAG (`make airflow-run`, ou effacer/relancer les tâches restantes de l'exécution en cours) et obtenir **une
-     exécution complète en succès** ; vérifier XCom de `evaluation`, nouvelle version MLflow + alias, `make verif-ml` ;
-  3. vérifier `registre.py tout` via `make ml-train` (non testé) ; tester une reprise (stop du worker pendant une tâche) ;
-  4. mesurer `docker stats` (airflow, postgres, kafka avec les nouvelles limites) ; compléter guide et notes avec les chiffres ;
-  5. secrets, commit `phase 5: ...`, PR (relecteur Rimzaky19), fusion, cocher la Phase 5, puis Phase 6.
+    enregistrement → scoring (03:00 UTC, `CronTriggerTimetable`, catchup off, retries 2, une tâche à la fois, décision par XCom) ;
+  - `spark_jobs/qualite/controles_lot.py` + suites batch (`quality/suites.py`) ; `spark_jobs/ml/registre.py`
+    (évaluer / enregistrer / tout : AUC ≥ 0,80, F1 > baseline, F1 validation ≥ champion − 0,01) ; `entrainement.py` tague `lot` ;
+  - Makefile : `qualite`, `airflow`, `airflow-run` (`scripts/airflow_run.sh`), `airflow-status` ; `--no-deps` sur les `run` de spark-client ;
+  - guide `docs/guides/phase-5.md`.
+- Décisions :
+
+  - budget : airflow 1,6 → 2,1 Go (Airflow ≈ 650 Mo + driver d'entraînement ≈ 1,2 Go, OOM à 1,6 Go), compensé par postgres 0,4,
+    kafka 0,7, superset 0,9, grafana 0,2, kafka-exporter 0,05 Go (total `full` ≈ 10,98 Go inchangé) ;
+  - `.wslconfig` créé le 17/12 (`memory=12GB`, `swap=8GB`, PC de 15,6 Go) : Docker voit **11,68 GiB**, 32 CPU ;
+  - `make airflow` construit seulement l'image Airflow (un `up --build` recréait spark-master).
+- Vérifié :
+
+  - 2 exécutions complètes en succès (v2 puis v3 champion ; la 2e a survécu à un arrêt de Docker en plein entraînement) ;
+  - pic mémoire Airflow ≈ 1,76 Go / 2,1 Go, 0 OOM ; `verif-ml`, `verif-bronze`, `verif-silver`, `verif-gold` OK après redémarrage.
+- Limites : `make ml-train` complet non rejoué (seul `registre.py evaluer` testé depuis l'image Spark) ; superset, grafana,
+  kafka-exporter à mesurer en Phase 6 (profil `full` complet).
+- Guide : `docs/guides/phase-5.md`.
 
 ### Règle de travail modifiée (16/12/2026, validée par Haitam)
 

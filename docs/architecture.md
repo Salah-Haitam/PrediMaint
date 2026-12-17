@@ -96,6 +96,8 @@ et reconstruit Silver et Gold.
 ## 3. Budget mémoire du profil `full` (≤ 11 Go)
 
 WSL2 est limité à `memory=12GB`, avec `swap=8GB` (cf. `docs/wslconfig.example`). Il reste environ 4 Go pour Windows.
+**Appliqué le 17/12/2026** (`C:\Users\<utilisateur>\.wslconfig`, PC de 15,6 Go) : `docker info` affiche **11,68 GiB** et 32 CPU
+(avant : 7,57 GiB, le fichier n'existait pas).
 
 | Service | `mem_limit` | Remarque |
 |---|---|---|
