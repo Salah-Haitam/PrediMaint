@@ -647,3 +647,70 @@
 - `make verif-ml` toujours OK (alias `champion` = v3) ; `verif-bronze`, `verif-silver` et `verif-gold` OK après le redémarrage.
 - Limite : `make ml-train` (entraînement puis `registre.py tout`) n'a pas été rejoué en entier ; `registre.py evaluer` a été testé
   depuis l'image Spark.
+
+## Phase 6 : Superset, Prometheus et Grafana
+
+### 1. Superset lit Gold avec DuckDB (et non un serveur Spark)
+- Il fallait un moteur SQL capable de lire des **tables Delta sur MinIO**. Trois options :
+
+  | Option | Avantage | Inconvénient |
+  |---|---|---|
+  | Spark Thrift Server | même moteur que le reste | ≈ 1 Go de plus + 2 cœurs : hors budget |
+  | Trino | moteur de requêtes reconnu | ≈ 1 à 2 Go, un service de plus |
+  | **DuckDB** (`duckdb-engine` + extension `delta`) | **embarqué dans Superset**, 0 service et ≈ 0 RAM en plus | mono-processus, adapté à des tables Gold de petite taille |
+
+- Choix : **DuckDB 1.1.3**. Les tables Gold sont petites (KPI, cube, prédictions) : quelques milliers de lignes au plus.
+- Sécurité :
+  - DuckDB se connecte à MinIO avec le compte **`bi_ro`** (lecture seule, bucket `gold` uniquement) ;
+  - ses identifiants viennent de `.env` et sont injectés à **chaque connexion** par un écouteur SQLAlchemy (`superset_config.py`) ;
+  - ils ne sont jamais stockés dans Superset ni dans l'export versionné (vérifié : aucun secret dans le ZIP).
+- Les extensions DuckDB (`httpfs`, `delta`) sont téléchargées **à la construction** de l'image : aucun accès Internet n'est
+  nécessaire au démarrage.
+- Jeux de données **virtuels** (SQL) filtrés sur la **dernière `logic_version`** : après un rejeu Kappa (v3), le tableau de bord
+  affiche la nouvelle version sans aucune modification.
+- `predictions_recentes` : la dernière prédiction de chaque machine, pour la version de modèle la plus récente (`QUALIFY`).
+
+### 2. Tableau de bord versionné et importé automatiquement
+- `superset/creer_dashboard.py` construit, par l'API REST et de façon idempotente :
+  - la connexion à Gold ;
+  - 4 jeux de données ;
+  - 11 graphiques : KPI globaux, pannes par site, ligne, type et mois, machines à risque, machines les plus en panne ;
+  - le tableau de bord.
+- `make superset-export` exporte le résultat dans `superset/dashboard_predimaint.zip`, qui est **versionné**. Au démarrage,
+  `docker/superset/demarrer.sh` enchaîne : migration, compte admin, `superset init`, puis **import du ZIP**.
+- **Testé** : base de métadonnées `superset` vidée puis Superset redémarré. Le tableau de bord, les graphiques et la connexion sont
+  réimportés, et les requêtes renvoient les données de Gold.
+- Économie de RAM : 2 workers gunicorn ; cache en mémoire (pas de Redis) ; pas de Celery. Mesuré : ≈ 350 Mo au repos.
+
+### 3. Supervision : Prometheus + Grafana
+- **Débit Kafka** : `kafka-exporter` publie les offsets de chaque partition. Le débit est
+  `rate(kafka_topic_partition_current_offset[2m])` (≈ 18 messages/s en live).
+- **Lag des consommateurs** : Spark Structured Streaming ne valide **pas** ses offsets dans un groupe de consommateurs Kafka (ils
+  sont dans les checkpoints). `kafka_consumergroup_lag` ne voit donc pas Spark. À la place :
+  - un **`StreamingQueryListener`** dans l'application streaming lit, à la fin de chaque micro-batch, le
+    `maxOffsetsBehindLatest` mesuré par Spark pour chaque source Kafka ;
+  - il publie aussi le débit, la durée des lots, l'heure du dernier lot et le nombre d'executors.
+- **Capteurs en temps réel** : le simulateur publie la dernière valeur de chaque capteur (100 machines × 4 capteurs = 400 séries),
+  l'état des machines (marche, dégradation, arrêt), les relevés envoyés et les pannes. Les anomalies injectées sont exclues des
+  courbes (elles partent en quarantaine).
+- Pages `/metrics` servies par un petit module en **bibliothèque standard** (`common/metriques.py`, copié dans `data_generator/`) :
+  il évite d'ajouter `prometheus_client` aux images Spark et Airflow, et donc de les reconstruire.
+- Grafana **provisionné** :
+  - source Prometheus et tableau de bord `monitoring/grafana/dashboards/predimaint.json`, en lecture seule, en 3 lignes : Kafka,
+    Spark streaming, capteurs (avec une variable « machine ») ;
+  - le JSON est généré par `monitoring/generer_dashboard_grafana.py`, plus facile à relire et à modifier que 1 000 lignes de JSON.
+- Prometheus garde 2 jours de données : c'est de la supervision, l'historique est dans le lakehouse.
+
+### 4. Mémoire : profil `full` complet (17/12/2026)
+- Au repos : **≈ 5,85 Go** pour 15 conteneurs (limites : 10,98 Go).
+- Pendant le DAG : jusqu'à ≈ 1,3 Go de plus (driver d'entraînement dans Airflow) et ≈ 1 Go d'executor batch, soit **≈ 8,2 Go**
+  au pire.
+- Mesuré : Superset 343 Mo, Grafana 74 Mo, Prometheus 31 Mo, kafka-exporter 9 Mo. Les limites de la Phase 5 (0,9 / 0,2 / 0,25 /
+  0,05 Go) suffisent.
+
+### Problèmes rencontrés (Phase 6)
+| Problème | Solution |
+|---|---|
+| Aucun lag visible avec `kafka_consumergroup_lag` : Spark ne valide pas ses offsets dans Kafka | Listener Spark qui publie `maxOffsetsBehindLatest` (décrit plus haut) |
+| `docker compose up` sur un sous-ensemble de services peut recréer des conteneurs déjà lancés (postgres, spark-master) | Nouveaux services démarrés avec `up -d --no-deps` ; le streaming est seulement redémarré (`docker restart`) pour charger le listener |
+| Git Bash réécrit les chemins `/app/...` passés à `docker exec` | `MSYS_NO_PATHCONV=1` (aussi dans les cibles du Makefile) |

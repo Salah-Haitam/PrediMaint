@@ -38,7 +38,7 @@ flowchart LR
     SQL["Spark SQL<br/>CUBE / ROLLUP"]
     ML["Spark MLlib<br/>2 modèles"]
     MLF["MLflow<br/>Model Registry"]
-    SUP["Superset<br/>dashboard métier"]
+    SUP["Superset<br/>dashboard métier<br/>(DuckDB, compte bi_ro)"]
   end
 
   subgraph OPS["Orchestration, monitoring, gouvernance"]
@@ -128,7 +128,7 @@ intervention-writer 96 → 64 Mo, prometheus 0,3 → 0,25 Go, airflow 1,8 → 1,
 
 Compensation, à partir des mesures : postgres 0,6 → 0,4 Go (≈ 70 Mo mesurés), kafka 0,8 → 0,7 Go (pic ≈ 550 Mo),
 superset 1 → 0,9 Go, grafana 0,25 → 0,2 Go, kafka-exporter 0,1 → 0,05 Go. **Total inchangé : 10,98 Go.**
-Les limites de superset, grafana et kafka-exporter seront vérifiées par mesure en Phase 6.
+Les limites de superset, grafana et kafka-exporter ont été vérifiées par mesure en Phase 6 (tableau ci-dessous).
 
 **Mesure réelle (17/12/2026, `docker stats`)**, avec les services de `full` qui existent déjà (socle + ingestion + processing) :
 
@@ -144,7 +144,27 @@ Les limites de superset, grafana et kafka-exporter seront vérifiées par mesure
 | iot-simulator + intervention-writer | 27 Mo | 128 Mo |
 | **Total** | **≈ 4,7 Go** | 7,4 Go de limites |
 
-La mesure du profil `full` complet sera faite quand Airflow (Phase 5), Superset, Prometheus et Grafana (Phase 6) existeront.
+**Mesure du profil `full` complet (17/12/2026, Phase 6, au repos)** : 15 conteneurs, **≈ 5,85 Go**.
+
+| Service | Mesuré | Limite |
+|---|---|---|
+| spark-worker | 1,58 Go | 3 Go |
+| spark-streaming | 1,24 Go | 1,5 Go |
+| kafka-connect | 532 Mo | 600 Mo |
+| kafka | 492 Mo | 700 Mo |
+| airflow (au repos) | 474 Mo | 2,1 Go |
+| minio | 457 Mo | 512 Mo |
+| superset | 363 Mo | 900 Mo |
+| mlflow | 241 Mo | 300 Mo |
+| spark-master | 210 Mo | 350 Mo |
+| postgres | 113 Mo | 400 Mo |
+| grafana | 80 Mo | 200 Mo |
+| iot-simulator + intervention-writer | 53 Mo | 128 Mo |
+| prometheus | 33 Mo | 250 Mo |
+| kafka-exporter | 10 Mo | 50 Mo |
+
+Pendant le DAG, il faut ajouter ≈ 1,3 Go (driver d'entraînement dans Airflow, pic mesuré à 1,76 Go) et ≈ 1 Go (executor batch).
+Le pire cas est donc d'environ 8,2 Go, sous les 11,68 GiB visibles par Docker.
 
 Profil `governance`, lancé seul avec postgres et minio : OpenMetadata (≈ 2,5 Go) + OpenSearch (≈ 1 Go, heap 512 Mo) + postgres + minio,
 soit environ 4,6 Go, sous la barre des 6 Go.

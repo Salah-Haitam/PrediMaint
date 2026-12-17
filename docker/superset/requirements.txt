@@ -1,0 +1,5 @@
+# Dépendances ajoutées à l'image Superset (versions figées)
+psycopg2-binary==2.9.10
+duckdb==1.1.3
+duckdb-engine==0.13.6
+pytz==2024.2
