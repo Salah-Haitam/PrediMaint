@@ -244,7 +244,7 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
 - [X]  Phase 3 : Gold (cube et KPI), démo du rejeu Kappa
 - [X]  Phase 4 : features, MLlib (2 modèles), MLflow
 - [X]  Phase 5 : DAG Airflow de bout en bout
-- [ ]  Phase 6 : Superset, Grafana et Prometheus
+- [X]  Phase 6 : Superset, Grafana et Prometheus
 - [ ]  Phase 7 : gouvernance (OpenMetadata), RGPD, sécurité
 - [ ]  Phase 8 : README, `make demo`, notes pour le rapport et les slides
 
@@ -514,6 +514,43 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
 - Limites : `make ml-train` complet non rejoué (seul `registre.py evaluer` testé depuis l'image Spark) ; superset, grafana,
   kafka-exporter à mesurer en Phase 6 (profil `full` complet).
 - Guide : `docs/guides/phase-5.md`.
+
+### Phase 6 (terminée)
+
+- Tâches :
+
+  | Tâche | Branche | Fait par | Relu par | État |
+  | --- | --- | --- | --- | --- |
+  | Dashboard Superset | `phase-6-visualisation` | Haitam (avec assistant) — prévu : Rim ZAKI | Haitam SALAH-EDDINE | fusionné |
+  | Grafana + Prometheus | `phase-6-visualisation` | Haitam (avec assistant) — prévu : Chouaib IKTACHE | Haitam SALAH-EDDINE | fusionné |
+- Fait :
+
+  - image `docker/superset/` (Superset 4.1.3 + psycopg2 + **DuckDB 1.1.3 / duckdb-engine**, extensions `httpfs` et `delta`
+    téléchargées à la construction) ; `superset_config.py` (métadonnées Postgres, SimpleCache, identifiants `bi_ro` injectés
+    à chaque connexion DuckDB depuis l'environnement) ; `demarrer.sh` (migration, admin, init, **import du ZIP**, gunicorn 2 workers) ;
+  - `superset/creer_dashboard.py` (API REST : connexion, 4 jeux de données virtuels sur la dernière `logic_version`, 11 graphiques,
+    tableau de bord `predimaint`) et `superset/dashboard_predimaint.zip` (export versionné, sans secret) ;
+  - `kafka-exporter`, `prometheus` (rétention 2 j), `grafana` provisionné (source + tableau de bord en 3 lignes : Kafka,
+    Spark streaming, capteurs) ; JSON généré par `monitoring/generer_dashboard_grafana.py` ;
+  - métriques : `common/metriques.py` (exporteur stdlib) ; listener `SuiviPrometheus` dans `streaming_app.py` (lag
+    `maxOffsetsBehindLatest`, débit, durée des lots, executors) ; simulateur instrumenté (400 séries capteurs, état des machines) ;
+  - Makefile : `viz`, `superset-dashboard`, `superset-export`, `grafana-dashboard`, `metriques` ; `.env.example` :
+    `SUPERSET_SECRET_KEY`, `SUPERSET_ADMIN_PASSWORD`, `GRAFANA_ADMIN_PASSWORD`.
+- Décisions :
+
+  - Superset lit Gold avec **DuckDB** embarqué (pas de Spark Thrift ni Trino : budget RAM/cœurs) ; compte `bi_ro` uniquement ;
+  - lag des consommateurs mesuré par Spark (listener), car Spark ne valide pas ses offsets dans un groupe Kafka ;
+  - exporteur Prometheus en bibliothèque standard (pas de reconstruction des images Spark/Airflow).
+- Vérifié :
+
+  - les 4 jeux de données répondent via l'API Superset (113 / 100 / 540 / 100 lignes ; pannes par site 475 / 474 / 457) ;
+  - import automatique testé sur une base `superset` vidée ; aucun secret dans le ZIP ;
+  - Prometheus : 4 cibles `up`, 400 séries capteurs, débit live ≈ 18 msg/s, lag des requêtes = 0 ; Grafana : tableau de bord
+    provisionné, source Prometheus OK ;
+  - profil `full` complet (15 conteneurs) au repos : **≈ 5,85 Go** (pire cas pendant le DAG ≈ 8,2 Go) ; superset 343 Mo,
+    grafana 74 Mo, prometheus 31 Mo, kafka-exporter 9 Mo.
+- Limite : rendu visuel des graphiques Superset non vérifié dans un navigateur par l'assistant (requêtes vérifiées par l'API).
+- Guide : `docs/guides/phase-6.md`.
 
 ### Règle de travail modifiée (16/12/2026, validée par Haitam)
 

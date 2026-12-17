@@ -30,7 +30,11 @@ from pathlib import Path
 import numpy as np
 from confluent_kafka import Producer
 
+import metriques
 import modele
+
+PORT_METRIQUES = 8000   # page /metrics lue par Prometheus (Phase 6)
+PHASES = {"marche": 0, "degradation": 1, "arret": 2}
 
 
 def lire_arguments() -> argparse.Namespace:
@@ -122,6 +126,14 @@ def main() -> None:
     signal.signal(signal.SIGTERM, arreter)
     signal.signal(signal.SIGINT, arreter)
 
+    # Métriques Prometheus : dernière valeur de chaque capteur, état de chaque machine,
+    # nombre de relevés et de pannes (tableau de bord Grafana « temps réel »)
+    metriques.decrire("predimaint_capteur_valeur", "Dernière valeur envoyée par capteur")
+    metriques.decrire("predimaint_machine_etat", "État simulé : 0 marche, 1 dégradation, 2 arrêt")
+    metriques.decrire("predimaint_releves_envoyes_total", "Relevés envoyés à Kafka", "counter")
+    metriques.decrire("predimaint_pannes_total", "Pannes simulées", "counter")
+    metriques.demarrer_serveur(PORT_METRIQUES)
+
     print(f"Simulateur : {len(machines)} machines -> {a.topic} ({a.bootstrap}), "
           f"1 relevé / {a.intervalle_s:g} s / machine, ~{a.pannes_par_heure:g} pannes/h", flush=True)
     nb_envoyes, prochain_tick = 0, time.time()
@@ -156,19 +168,28 @@ def main() -> None:
                 with fichier_pannes.open("a", encoding="utf-8") as f:
                     f.write(json.dumps(panne) + "\n")
                 print(f"[PANNE] {json.dumps(panne)}", flush=True)
+                metriques.ajouter("predimaint_pannes_total", site=machine.site, type_panne=e.type_panne)
                 e.phase, e.fin_arret = "arret", maintenant + a.duree_arret_s
                 continue
 
             # --- Envoi du relevé ---
             msg = construire_message(machine, e, maintenant, rng)
-            doublon = False
-            if rng.random() < a.taux_anomalies:
+            doublon, anomalie = False, rng.random() < a.taux_anomalies
+            if anomalie:
                 msg, doublon = rendre_invalide(msg, rng)
             # JSON compact, identique octet pour octet au format produit par Spark pour l'historique
             valeur = json.dumps(msg, separators=(",", ":")).encode("utf-8")
             for _ in range(2 if doublon else 1):
                 producteur.produce(a.topic, key=msg["machine_id"].encode(), value=valeur)
                 nb_envoyes += 1
+                metriques.ajouter("predimaint_releves_envoyes_total", site=machine.site)
+            for c in modele.CAPTEURS:   # anomalies injectées exclues des courbes (elles vont en quarantaine)
+                if not anomalie and msg.get(c) is not None:
+                    metriques.fixer("predimaint_capteur_valeur", msg[c], machine_id=machine.machine_id,
+                                    site=machine.site, ligne=machine.ligne, capteur=c)
+        for machine in machines:
+            metriques.fixer("predimaint_machine_etat", PHASES[etats[machine.machine_id].phase],
+                            machine_id=machine.machine_id, site=machine.site)
         producteur.poll(0)
         heartbeat.touch()
 

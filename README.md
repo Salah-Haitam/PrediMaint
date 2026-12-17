@@ -109,6 +109,14 @@ make airflow-status  # état des exécutions
 make qualite         # la première tâche du DAG, seule : contrôles Great Expectations sur Silver et Gold
 ```
 
+Restitution (Phase 6) :
+
+```bash
+make viz                 # Superset (tableau de bord importé automatiquement), Prometheus, Grafana, kafka-exporter
+make metriques           # état des cibles Prometheus
+make superset-dashboard  # reconstruit le tableau de bord Superset par l'API ; make superset-export le versionne
+```
+
 Un guide par phase, avec démonstration et questions du jury : `docs/guides/phase-N.md`.
 
 Sans `make`, `scripts/compose.sh` remplace `docker compose`. Il passe `.env` et `docker/versions.env` :
@@ -127,6 +135,9 @@ Sans `make`, `scripts/compose.sh` remplace `docker compose`. Il passe `.env` et 
 | Spark worker | http://localhost:8181 | — |
 | MLflow | http://localhost:5000 | — (accès local uniquement) |
 | Airflow | http://localhost:8080 | `admin` / `AIRFLOW_ADMIN_PASSWORD` (`.env`) |
+| Superset | http://localhost:8088/superset/dashboard/predimaint/ | `admin` / `SUPERSET_ADMIN_PASSWORD` |
+| Grafana | http://localhost:3000 | `admin` / `GRAFANA_ADMIN_PASSWORD` |
+| Prometheus | http://localhost:9090 | — |
 | PostgreSQL | `localhost:5432` | `POSTGRES_USER` / `POSTGRES_PASSWORD` |
 | Kafka (depuis l'hôte) | `localhost:29092` | — |
 

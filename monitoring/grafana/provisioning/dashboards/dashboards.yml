@@ -1,0 +1,10 @@
+# Les tableaux de bord JSON de /var/lib/grafana/dashboards sont chargés au démarrage
+apiVersion: 1
+providers:
+  - name: predimaint
+    folder: PrediMaint
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards

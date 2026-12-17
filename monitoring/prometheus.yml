@@ -1,0 +1,26 @@
+# =============================================================================
+# Responsable : Haitam SALAH-EDDINE (avec assistant) — tâche prévue pour Chouaib IKTACHE
+# Prometheus : lit toutes les 15 s les pages /metrics de :
+#   - kafka-exporter  : offsets des topics (débit), groupes de consommateurs ;
+#   - spark-streaming : retard Kafka, débit et durée des micro-batchs (listener Spark) ;
+#   - iot-simulator   : valeurs des capteurs en temps réel, état des machines.
+# Rétention courte (2 jours, cf. docker-compose.yml) : c'est de la supervision, pas de l'historique
+# (l'historique est dans le lakehouse).
+# =============================================================================
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+  - job_name: kafka
+    static_configs:
+      - targets: ["kafka-exporter:9308"]
+  - job_name: spark-streaming
+    static_configs:
+      - targets: ["spark-streaming:9109"]
+  - job_name: iot-simulator
+    static_configs:
+      - targets: ["iot-simulator:8000"]

@@ -18,7 +18,7 @@ COMPOSE := docker compose --env-file .env --env-file docker/versions.env
         kafka-offsets kafka-sample demo replay governance demo-governance \
         ingestion streaming cdc-register cdc-status cdc-reset verif-bronze test-silver verif-silver spark-job \
         replay-rapport gold-cube verif-gold mlflow ml-features ml-train ml-score ml verif-ml \
-        qualite airflow airflow-run airflow-status
+        qualite airflow airflow-run airflow-status viz superset-dashboard superset-export grafana-dashboard metriques
 
 # Lance un script PySpark ponctuel sur le cluster (ex. make spark-job JOB=tests/verif_bronze.py).
 # --no-deps : le cluster doit déjà tourner (make up) ; sans cette option, « compose run » peut
@@ -188,6 +188,24 @@ airflow-run: check-env ## Active le DAG predimaint_pipeline et lance une exécut
 
 airflow-status: check-env ## État des dernières exécutions du DAG predimaint_pipeline
 	$(COMPOSE) exec -T airflow airflow dags list-runs -d predimaint_pipeline -o table
+
+# --- Restitution (Phase 6) -----------------------------------------------------
+viz: check-env ## Démarre Superset, Prometheus, Grafana et l'exporteur Kafka (profil viz)
+	$(COMPOSE) --profile viz build superset
+	$(COMPOSE) --profile viz up -d superset kafka-exporter prometheus grafana
+
+superset-dashboard: check-env ## (Re)construit le tableau de bord Superset par l'API (à faire une fois)
+	MSYS_NO_PATHCONV=1 $(COMPOSE) exec -T superset python /app/predimaint/creer_dashboard.py
+
+superset-export: check-env ## Exporte le tableau de bord dans superset/dashboard_predimaint.zip (versionné)
+	MSYS_NO_PATHCONV=1 $(COMPOSE) exec -T superset superset export-dashboards -f /tmp/dashboard_predimaint.zip
+	MSYS_NO_PATHCONV=1 docker cp $$($(COMPOSE) ps -q superset):/tmp/dashboard_predimaint.zip superset/dashboard_predimaint.zip
+
+grafana-dashboard: ## Régénère le JSON du tableau de bord Grafana (monitoring/grafana/dashboards/)
+	python monitoring/generer_dashboard_grafana.py
+
+metriques: check-env ## Aperçu des métriques Prometheus (cibles et quelques séries)
+	@curl -s http://localhost:9090/api/v1/targets | python -c "import json,sys; [print(t['labels']['job'], t['health']) for t in json.load(sys.stdin)['data']['activeTargets']]"
 
 demo: ## (Phase 8) Démonstration de bout en bout
 	@echo "À venir en Phase 8."
