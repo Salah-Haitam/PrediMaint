@@ -4,6 +4,7 @@
 > (cases cochées, décisions, problèmes, responsable).
 
 ## 1. Sujet
+
 - **Titre** : Maintenance prédictive de machines industrielles
 - **Problème métier** : prédire les pannes à partir de capteurs (température, vibration, pression, vitesse).
 - **Question prédictive** : la machine va-t-elle tomber en panne dans les prochaines 24 h ? (classification binaire)
@@ -11,6 +12,7 @@
 - **Données personnelles** : techniciens (nom, email, matricule), pseudonymisés dès Silver.
 
 ## 2. Sources de données
+
 1. PostgreSQL, base `maintenance` (machines, interventions, pièces, techniciens), capturée en **CDC avec Debezium**
    vers les topics `maintenance.public.*`.
 2. Flux IoT simulé par un générateur Python, vers le topic `iot.sensors.raw`.
@@ -18,26 +20,30 @@
    `iot.sensors.history`, pour rester fidèle à Kappa : tout passe par le journal.
 
 ## 3. Architecture : KAPPA
+
 - Un seul chemin : tout est flux. **Une seule logique** de traitement en Spark Structured Streaming.
 - **Une seule application streaming** (un driver de 1,5 Go) qui porte plusieurs requêtes : Bronze, Silver et Gold.
 - **Cœurs** :
+
   - le worker Spark a 4 cœurs (`SPARK_WORKER_CORES=4`) ;
   - l'application streaming est plafonnée à `spark.cores.max=2` ;
   - il reste donc 2 cœurs aux jobs batch lancés par Airflow, qui ne restent jamais en attente.
   - Le calcul est détaillé dans `docs/architecture.md`.
 - **Mémoire Spark** (dans `docker/spark/spark-defaults.conf` et les variables d'environnement Compose) :
+
   - Worker : `SPARK_WORKER_MEMORY=2g` (2 executors × 1g), `SPARK_DAEMON_MEMORY=256m`, `mem_limit` à 3 Go.
   - Master : `SPARK_DAEMON_MEMORY=256m`, `mem_limit` à 0,35 Go.
   - `spark.executor.memory=1g`, pour l'application streaming comme pour chaque job batch.
   - `spark.driver.memory=512m` pour les jobs batch lancés depuis Airflow. Le driver streaming tourne dans son propre conteneur de 1 Go.
   - Calcul de la RAM réelle du worker :
 
-    | Poste | Mémoire |
-    |---|---|
-    | Heap des 2 executors | 2 × 1 Go |
-    | Hors heap des 2 executors (métaspace, Netty, Python) | ≈ 2 × 300 Mo |
-    | JVM du worker | ≈ 200 Mo |
-    | **Total** | **≈ 2,8 Go**, d'où le `mem_limit` à 3 Go |
+
+    | Poste                                                 | Mémoire                                    |
+    | ----------------------------------------------------- | ------------------------------------------- |
+    | Heap des 2 executors                                  | 2 × 1 Go                                   |
+    | Hors heap des 2 executors (métaspace, Netty, Python) | ≈ 2 × 300 Mo                              |
+    | JVM du worker                                         | ≈ 200 Mo                                   |
+    | **Total**                                             | **≈ 2,8 Go**, d'où le `mem_limit` à 3 Go |
 
     Ce calcul est expliqué dans `docs/notes_rapport.md`.
 - **Versionnement** : chaque job porte une constante `LOGIC_VERSION`, et les sorties ont une colonne `logic_version`.
@@ -50,42 +56,49 @@
   comme donnée en retard. Ce choix est justifié dans `docs/notes_rapport.md`.
 - **Rétention Kafka** (explicite, appliquée par `scripts/init.sh`) :
 
-  | Topic | Partitions | Configuration |
-  |---|---|---|
-  | `iot.sensors.raw` | 3 | `retention.ms=-1` (infinie) |
-  | `iot.sensors.history` | 3 | `retention.ms=-1` (infinie) |
-  | `maintenance.public.{machines,interventions,pieces,techniciens}` | 1 | `cleanup.policy=compact` |
-  | Topics internes de Kafka Connect | — | compactés |
+
+  | Topic                                                            | Partitions | Configuration               |
+  | ---------------------------------------------------------------- | ---------- | --------------------------- |
+  | `iot.sensors.raw`                                                | 3          | `retention.ms=-1` (infinie) |
+  | `iot.sensors.history`                                            | 3          | `retention.ms=-1` (infinie) |
+  | `maintenance.public.{machines,interventions,pieces,techniciens}` | 1          | `cleanup.policy=compact`    |
+  | Topics internes de Kafka Connect                                 | —         | compactés                  |
+
 
   - Les topics capteurs sont le journal de référence du rejeu. Ils ne contiennent pas de données personnelles, seulement `machine_id`.
   - Les topics CDC gardent le dernier état par clé, ce qui suffit à reconstruire les dimensions. Leurs tombstones servent au droit à l'oubli.
 - **Réglages de compaction CDC, démo et production** :
 
-  | Paramètre | Démo (pour voir la compaction en direct) | Production typique |
-  |---|---|---|
-  | `segment.ms` | 60000 (1 min) | 604800000 (7 j) |
-  | `min.cleanable.dirty.ratio` | 0.01 | 0.5 |
-  | `delete.retention.ms` | 60000 (1 min) | 86400000 (24 h) |
+
+  | Paramètre                  | Démo (pour voir la compaction en direct) | Production typique |
+  | --------------------------- | ----------------------------------------- | ------------------ |
+  | `segment.ms`                | 60000 (1 min)                             | 604800000 (7 j)    |
+  | `min.cleanable.dirty.ratio` | 0.01                                      | 0.5                |
+  | `delete.retention.ms`       | 60000 (1 min)                             | 86400000 (24 h)    |
 
   Les valeurs de démo provoquent une compaction fréquente qui charge le CPU et le disque ; elles ne sont pas faites pour la production.
 - **Limites à documenter** :
+
   - coût disque d'une rétention infinie ;
   - un topic compacté ne rejoue que le dernier état, pas l'historique complet des modifications.
 
 ## 4. Stack imposée
-| Volet | Outil |
-|---|---|
-| Ingestion | Kafka 3.8 (KRaft, sans Zookeeper), Kafka Connect, Debezium |
-| Lakehouse | Delta Lake sur MinIO (S3A, image fork `pgsty/minio` : les images officielles ne sont plus publiées) ; buckets `bronze`, `silver`, `gold`, `quarantine`, `checkpoints`, `mlflow` |
-| Qualité | Great Expectations à l'entrée de Silver |
-| Traitement | Spark 3.5.10 (Structured Streaming et Spark SQL), PySpark, Python 3.10 |
-| Analytics | Cube en Spark SQL : tables Gold de faits et de dimensions, `CUBE` / `ROLLUP` |
-| ML | Spark MLlib, au moins 2 modèles comparés ; features en fenêtres glissantes, moyennes mobiles, écarts-types, lags ; AUC, F1, matrice de confusion |
-| MLOps | Airflow 2.10 (Python 3.10, LocalExecutor), MLflow (paramètres, métriques, Model Registry) |
-| Restitution | Superset (dashboard métier sur Gold), Grafana et Prometheus (débit Kafka, lag des consumers, métriques capteurs) |
-| Gouvernance | OpenMetadata (profil séparé), sécurité, RGPD |
+
+
+| Volet       | Outil                                                                                                                                                                           |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ingestion   | Kafka 3.8 (KRaft, sans Zookeeper), Kafka Connect, Debezium                                                                                                                      |
+| Lakehouse   | Delta Lake sur MinIO (S3A, image fork`pgsty/minio` : les images officielles ne sont plus publiées) ; buckets `bronze`, `silver`, `gold`, `quarantine`, `checkpoints`, `mlflow` |
+| Qualité    | Great Expectations à l'entrée de Silver                                                                                                                                       |
+| Traitement  | Spark 3.5.10 (Structured Streaming et Spark SQL), PySpark, Python 3.10                                                                                                          |
+| Analytics   | Cube en Spark SQL : tables Gold de faits et de dimensions,`CUBE` / `ROLLUP`                                                                                                     |
+| ML          | Spark MLlib, au moins 2 modèles comparés ; features en fenêtres glissantes, moyennes mobiles, écarts-types, lags ; AUC, F1, matrice de confusion                            |
+| MLOps       | Airflow 2.10 (Python 3.10, LocalExecutor), MLflow (paramètres, métriques, Model Registry)                                                                                     |
+| Restitution | Superset (dashboard métier sur Gold), Grafana et Prometheus (débit Kafka, lag des consumers, métriques capteurs)                                                             |
+| Gouvernance | OpenMetadata (profil séparé), sécurité, RGPD                                                                                                                                |
 
 ## 5. Médaillon
+
 - **Bronze** : données brutes sans perte, plus `ingestion_ts` et `source`.
   Contient des données personnelles en clair, donc accessible uniquement à `spark_rw`.
 - **Silver** : nettoyé, dédupliqué, typé, conforme.
@@ -95,6 +108,7 @@
 - **Gold** : faits et dimensions du cube, KPI, features ML. Consommé par Spark SQL, MLlib et Superset. Le watermark est appliqué ici.
 
 ## 6. Catalogue : OpenMetadata
+
 - Profil Compose `governance`, **exclu de `full`** : il ne tourne jamais en même temps que Spark streaming et Superset.
 - Version allégée :
   - OpenSearch avec `-Xms512m -Xmx512m` ;
@@ -112,6 +126,7 @@
 - **Plan B** : Unity Catalog OSS, avec registre RGPD et lignage en markdown/Mermaid dans `governance/`.
 
 ## 7. RGPD et sécurité
+
 - Registre des traitements dans `governance/registre_rgpd.md`.
 - Pseudonymisation dès Silver (hash salé du matricule, email supprimé).
 - Droit à l'oubli (`governance/droit_oubli.py`) :
@@ -129,6 +144,7 @@
 - Secrets uniquement dans `.env` (non versionné). `.env.example` est versionné. Aucun mot de passe en dur.
 
 ## 8. Docker Compose : règles
+
 - Versions d'images **figées** (jamais `latest`).
 - **`docker/versions.env`** est la source unique des versions : Spark, Delta, hadoop-aws, aws-sdk, Kafka, Python, Airflow.
   Il est lu par les Dockerfiles Spark et Airflow (build args) et par le Makefile.
@@ -152,6 +168,7 @@
 - `.gitattributes` : `*.sh text eol=lf`.
 
 ## 9. Structure du dépôt
+
 ```
 .
 ├── README.md, CLAUDE.md, docker-compose.yml, .env.example, Makefile
@@ -172,38 +189,43 @@
 ## 10. Répartition des rôles du trinôme
 
 ### Rôles principaux (cahier des charges)
-| Membre | Compte GitHub | Responsable du volet |
-|---|---|---|
-| Rim ZAKI | `Rimzaky19` | Ingestion, lakehouse et qualité |
-| Chouaib IKTACHE | `shovelbovel` | Analytics et ML |
+
+
+| Membre              | Compte GitHub  | Responsable du volet                        |
+| ------------------- | -------------- | ------------------------------------------- |
+| Rim ZAKI            | `Rimzaky19`    | Ingestion, lakehouse et qualité            |
+| Chouaib IKTACHE     | `shovelbovel`  | Analytics et ML                             |
 | Haitam SALAH-EDDINE | `Salah-Haitam` | Orchestration, visualisation et gouvernance |
 
 Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteur : `gh pr create --reviewer <compte GitHub>`.
 
 ### Tâches par phase
-| Phase | Tâche | Fait par | Relu par |
-|---|---|---|---|
-| 0 | Squelette, Docker Compose | Haitam | — |
-| 1 | Générateur d'historique + simulateur IoT | Haitam | Rim |
-| 1 | Schéma Postgres + connecteur Debezium | Chouaib | Rim |
-| 1 | Bronze en streaming | Rim | Haitam |
-| 2 | Silver + Great Expectations + quarantaine | Rim | Chouaib |
-| 2 | Pseudonymisation | Haitam | Rim |
-| 3 | Gold : cube et KPI | Chouaib | Haitam |
-| 3 | Démo du rejeu Kappa | Rim | Chouaib |
-| 4 | Features + modèle 1 | Chouaib | Rim |
-| 4 | Modèle 2 + comparaison | Rim | Chouaib |
-| 4 | MLflow + Model Registry | Haitam | Chouaib |
-| 5 | DAG Airflow | Haitam | Rim |
-| 6 | Dashboard Superset | Rim | Haitam |
-| 6 | Grafana + Prometheus | Chouaib | Haitam |
-| 7 | OpenMetadata | Haitam | Chouaib |
-| 7 | Droit à l'oubli | Rim | Haitam |
-| 7 | Rôles et accès | Chouaib | Haitam |
-| 8 | README, make demo, intégration | Haitam | tous |
-| 8 | Rapport et slides (chacun ses tâches) | tous | tous |
+
+
+| Phase | Tâche                                     | Fait par | Relu par |
+| ----- | ------------------------------------------ | -------- | -------- |
+| 0     | Squelette, Docker Compose                  | Haitam   | —       |
+| 1     | Générateur d'historique + simulateur IoT | Haitam   | Rim      |
+| 1     | Schéma Postgres + connecteur Debezium     | Chouaib  | Rim      |
+| 1     | Bronze en streaming                        | Rim      | Haitam   |
+| 2     | Silver + Great Expectations + quarantaine  | Rim      | Chouaib  |
+| 2     | Pseudonymisation                           | Haitam   | Rim      |
+| 3     | Gold : cube et KPI                         | Chouaib  | Haitam   |
+| 3     | Démo du rejeu Kappa                       | Rim      | Chouaib  |
+| 4     | Features + modèle 1                       | Chouaib  | Rim      |
+| 4     | Modèle 2 + comparaison                    | Rim      | Chouaib  |
+| 4     | MLflow + Model Registry                    | Haitam   | Chouaib  |
+| 5     | DAG Airflow                                | Haitam   | Rim      |
+| 6     | Dashboard Superset                         | Rim      | Haitam   |
+| 6     | Grafana + Prometheus                       | Chouaib  | Haitam   |
+| 7     | OpenMetadata                               | Haitam   | Chouaib  |
+| 7     | Droit à l'oubli                           | Rim      | Haitam   |
+| 7     | Rôles et accès                           | Chouaib  | Haitam   |
+| 8     | README, make demo, intégration            | Haitam   | tous     |
+| 8     | Rapport et slides (chacun ses tâches)     | tous     | tous     |
 
 ### Règles de contribution
+
 - Dans le journal (section 14), chaque phase liste ses tâches avec « Fait par » et « Relu par » (à la place de « Responsable »).
 - Chaque tâche se fait sur une branche `phase-N-<tâche>` (ex. `phase-1-bronze-streaming`) et passe par une **pull request**
   relue par la personne indiquée. Chacun committe avec **son propre compte Git**.
@@ -211,17 +233,19 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
 - Tout fichier de code créé pour une tâche porte, dans son commentaire d'en-tête, la ligne : `Responsable : <nom>`.
 
 ## 11. Plan en phases
-- [x] Phase 0 : architecture (Mermaid), squelette du dépôt, docker-compose minimal (Postgres, Kafka, MinIO, Spark)
-- [x] Phase 1 : générateurs de données, CDC Debezium, Bronze
-- [x] Phase 2 : Silver avec Great Expectations, quarantaine, pseudonymisation
-- [ ] Phase 3 : Gold (cube et KPI), démo du rejeu Kappa
-- [ ] Phase 4 : features, MLlib (2 modèles), MLflow
-- [ ] Phase 5 : DAG Airflow de bout en bout
-- [ ] Phase 6 : Superset, Grafana et Prometheus
-- [ ] Phase 7 : gouvernance (OpenMetadata), RGPD, sécurité
-- [ ] Phase 8 : README, `make demo`, notes pour le rapport et les slides
+
+- [X]  Phase 0 : architecture (Mermaid), squelette du dépôt, docker-compose minimal (Postgres, Kafka, MinIO, Spark)
+- [X]  Phase 1 : générateurs de données, CDC Debezium, Bronze
+- [X]  Phase 2 : Silver avec Great Expectations, quarantaine, pseudonymisation
+- [X]  Phase 3 : Gold (cube et KPI), démo du rejeu Kappa
+- [ ]  Phase 4 : features, MLlib (2 modèles), MLflow
+- [ ]  Phase 5 : DAG Airflow de bout en bout
+- [ ]  Phase 6 : Superset, Grafana et Prometheus
+- [ ]  Phase 7 : gouvernance (OpenMetadata), RGPD, sécurité
+- [ ]  Phase 8 : README, `make demo`, notes pour le rapport et les slides
 
 ## 12. Règles de travail
+
 1. **Une phase à la fois.** Ne jamais coder la phase suivante sans le « go » de l'utilisateur.
 2. Fin de phase :
    - lancer les tests (`docker compose ps`, logs sans erreur, commandes de test) ;
@@ -242,7 +266,9 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
 7. Ne jamais ajouter de Co-Authored-By ni de mention "Generated with Claude Code" dans les commits ou les pull requests.
 
 ## 13. Décisions
+
 ### Décisions prises
+
 - Architecture Kappa.
 - Catalogue OpenMetadata, dans un profil séparé ; plan B Unity Catalog OSS.
 - **Spark depuis Airflow : option A** (`spark-submit` depuis l'image Airflow en Python 3.10, avec Java 17, pyspark et les mêmes jars ;
@@ -253,12 +279,17 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
 - GE dans `foreachBatch`, avec quarantaine.
 - MinIO : `spark_rw` est le seul sur bronze ; `bi_ro` a la lecture seule sur gold.
 - Compaction CDC réglée en mode démo (valeurs de production documentées).
+
 ### Décisions en attente
+
 - (aucune)
 
 ## 14. Journal (décisions, problèmes, tâches : fait par / relu par)
+
 ### Phase 0
+
 - Fait :
+
   - squelette du dépôt ; `docker-compose.yml` (postgres, kafka KRaft, minio, init-kafka, init-minio, spark-master, spark-worker,
     spark-client en profil `tools`) ;
   - image Spark personnalisée (Delta 3.3.3, hadoop-aws 3.3.4, spark-sql-kafka 3.5.10) ;
@@ -266,6 +297,7 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
   - `Makefile`, `scripts/compose.sh`, `scripts/check_phase0.sh` ;
   - `docs/architecture.md`, `docs/notes_rapport.md`, `README.md`.
 - Décisions :
+
   - MinIO : fork `pgsty/minio:RELEASE.2026-08-04T00-00-00Z` et `pgsty/mc:RELEASE.2026-12-16T00-00-00Z`, car `minio/minio` renvoie 404.
   - Super-utilisateur Postgres `postgres_admin` (le préfixe `pg_` est réservé).
   - Les conteneurs d'init n'ont pas de profil (toujours lancés, idempotents).
@@ -274,6 +306,7 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
   - Identifiants S3A passés par des variables d'environnement (`AWS_ACCESS_KEY_ID`, compte `spark_rw`).
   - Ports liés à `127.0.0.1` ; UI du Spark master sur 8180, du worker sur 8181 (8080 est réservé à Airflow).
 - Vérifié :
+
   - tous les services sont `healthy` ;
   - 5 bases avec leurs propriétaires ; `debezium` a le rôle de réplication ; `wal_level=logical` ;
   - topics configurés comme prévu ;
@@ -282,6 +315,7 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
   - smoke test Delta réussi (1000/1000 lignes) ;
   - RAM au repos ≈ 1,1 Go.
 - Problèmes :
+
   - `make.exe` est bloqué par une politique Windows dans la session de Claude (les commandes équivalentes ont été lancées à la main) ;
   - `spark-submit` n'est pas dans le PATH (on utilise `/opt/spark/bin/spark-submit`) ;
   - conversion des chemins par Git Bash (`MSYS_NO_PATHCONV=1`) ;
@@ -289,24 +323,29 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
   - `.wslconfig` n'est pas encore appliqué (Docker dispose de 8 Go).
 - Tâches :
 
-  | Tâche | Fait par | Relu par |
-  |---|---|---|
-  | Squelette, Docker Compose | Haitam SALAH-EDDINE | — |
+
+  | Tâche                    | Fait par            | Relu par |
+  | ------------------------- | ------------------- | -------- |
+  | Squelette, Docker Compose | Haitam SALAH-EDDINE | —       |
 
 ### Phase 1 (terminée)
+
 - Tâches :
 
-  | Tâche | Branche | Fait par | Relu par | État |
-  |---|---|---|---|---|
-  | Générateur d'historique + simulateur IoT | `phase-1-generateurs` | Haitam SALAH-EDDINE | Rim ZAKI | fusionné (PR #1) |
-  | Schéma Postgres + connecteur Debezium + service pannes live | `phase-1-cdc-bronze` | Haitam (avec assistant) — prévu : Chouaib IKTACHE | Rim ZAKI (après coup) | fusionné |
-  | Bronze en streaming | `phase-1-cdc-bronze` | Haitam (avec assistant) — prévu : Rim ZAKI | Haitam SALAH-EDDINE | fusionné |
+
+  | Tâche                                                       | Branche               | Fait par                                            | Relu par               | État             |
+  | ------------------------------------------------------------ | --------------------- | --------------------------------------------------- | ---------------------- | ----------------- |
+  | Générateur d'historique + simulateur IoT                   | `phase-1-generateurs` | Haitam SALAH-EDDINE                                 | Rim ZAKI               | fusionné (PR #1) |
+  | Schéma Postgres + connecteur Debezium + service pannes live | `phase-1-cdc-bronze`  | Haitam (avec assistant) — prévu : Chouaib IKTACHE | Rim ZAKI (après coup) | fusionné         |
+  | Bronze en streaming                                          | `phase-1-cdc-bronze`  | Haitam (avec assistant) — prévu : Rim ZAKI        | Haitam SALAH-EDDINE    | fusionné         |
 - Fait (générateurs) :
+
   - `data_generator/` : `modele.py` (partagé), `generer_historique.py`, `simulateur_iot.py`, Dockerfile ;
   - `spark_jobs/ingestion/history_to_kafka.py` ;
   - services `iot-simulator` (profil `ingestion`) et `generator` (profil `tools`) ;
   - `docs/contrats_donnees.md`.
 - Décisions :
+
   - le format JSON est commun aux deux topics capteurs (champs null conservés, `event_id = <machine_id>-<epoch_ms>`) ;
   - clé Kafka = `machine_id` ;
   - `./data` est monté en lecture seule sur `/data` dans Spark ;
@@ -316,6 +355,7 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
   - **décidé** : pendant la démo, chaque panne live crée une intervention corrective dans Postgres, pour que le CDC Debezium
     soit visible en direct (tâche de Chouaib, cf. `docs/contrats_donnees.md` §4).
 - Vérifié :
+
   - 6 457 773 relevés et 1 370 pannes, avec 3,05 % de positifs ;
   - génération déterministe (md5 identiques) ;
   - 6 457 773 messages dans `iot.sensors.history` en 12 s, lz4, 323 Mo ;
@@ -324,29 +364,35 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
   - JSON identique entre l'historique et le live.
 - Problèmes : voir `docs/notes_rapport.md` (Phase 1).
 - Fait (CDC et Bronze) :
+
   - schéma `maintenance` et chargeur idempotent (`data_generator/charger_maintenance.py`) ;
   - Kafka Connect/Debezium (profil `ingestion`), slot `predimaint_slot`, `make cdc-reset` / `cdc-register` / `cdc-status` ;
   - service `intervention-writer` (panne live → INSERT `en_cours` → UPDATE `terminee`) ;
   - application `spark-streaming` (Bronze : 2 requêtes, 6 tables Delta, exactly-once) ; `make verif-bronze`.
 - Décisions :
+
   - Silver et Gold relisent **Kafka directement** (pas Bronze), pour que le rejeu parte vraiment de l'offset 0 ;
   - Bronze est l'archive brute, en version fixe, jamais rejouée ;
   - `LOGIC_VERSION` est stockée dans `spark_jobs/LOGIC_VERSION` (versionné) ;
   - JSON Debezium sans schéma ; `decimal.handling.mode=double`.
 - Vérifié :
+
   - Bronze = Kafka (historique : 6 457 773 = 6 457 773 ; CDC identique ; 0 doublon, 0 manquant) ;
   - cycle reset → snapshot → slot recréé ;
   - pannes live → `c` puis `u` dans le CDC.
 - Guide : `docs/guides/phase-1.md`.
 
 ### Phase 2 (terminée)
+
 - Tâches :
 
-  | Tâche | Branche | Fait par | Relu par | État |
-  |---|---|---|---|---|
+
+  | Tâche                                    | Branche          | Fait par                                     | Relu par                      | État     |
+  | ----------------------------------------- | ---------------- | -------------------------------------------- | ----------------------------- | --------- |
   | Silver + Great Expectations + quarantaine | `phase-2-silver` | Haitam (avec assistant) — prévu : Rim ZAKI | Chouaib IKTACHE (après coup) | fusionné |
-  | Pseudonymisation | `phase-2-silver` | Haitam (avec assistant) | Rim ZAKI (après coup) | fusionné |
+  | Pseudonymisation                          | `phase-2-silver` | Haitam (avec assistant)                      | Rim ZAKI (après coup)        | fusionné |
 - Fait :
+
   - `quality/suites.py` (règles GE) ; `spark_jobs/silver/validation.py` (GE dans `foreachBatch`, moteur Spark,
     `unexpected_index_list` → `raison_rejet`) ;
   - `silver/capteurs.py` (typage, déduplication, GE, quarantaine) ; `silver/cdc.py` (dernier état par clé, MERGE, GE interventions) ;
@@ -354,6 +400,7 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
   - `common/flux.py` (lecture Kafka commune, référentiel machines lu dans le topic CDC) ;
   - `make test-silver`, `make verif-silver` ; guide `docs/guides/phase-2.md`.
 - Décisions :
+
   - GE 1.25.0 (+ numpy 1.26.4, pandas 2.2.3) dans `docker/spark/requirements.txt`, réutilisé par l'image Airflow ;
   - les doublons d'`event_id` vont en quarantaine (raison `doublon`) ; déduplication entre lots par anti-jointure sur Silver
     (partitions `mois` du lot), sans état streaming ni watermark ;
@@ -363,13 +410,44 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
     simulateur et writer 64 Mo, prometheus 0,25 Go, airflow 1,6 Go (total ≈ 10,98 Go) ;
   - `CONNECT_SCHEDULED_REBALANCE_MAX_DELAY_MS=10000` (sinon connecteur `UNASSIGNED` 5 min après un redémarrage de Kafka).
 - Vérifié (`make verif-silver`) :
+
   - historique : Silver 6 444 864 + quarantaine 12 909 = 6 457 773 messages Kafka ;
   - quarantaine 0,200 %, chaque type égal aux anomalies injectées (3 230 / 3 230 / 3 226 / 3 223) ;
   - 0 doublon ; aucune des 74 valeurs personnelles de Bronze trouvée en Silver ;
   - dimensions = clés vivantes Kafka ;
   - `verif-bronze` toujours OK ; driver ≈ 1,07 Go sur 1,5 Go, 0 OOM.
 
+### Phase 3 (terminée)
+
+- Tâches :
+
+  | Tâche | Branche | Fait par | Relu par | État |
+  | --- | --- | --- | --- | --- |
+  | Gold : cube et KPI | `phase-3-gold-rejeu` | Haitam (avec assistant) — prévu : Chouaib IKTACHE | Haitam SALAH-EDDINE | fusionné |
+  | Démo du rejeu Kappa | `phase-3-gold-rejeu` | Haitam (avec assistant) — prévu : Rim ZAKI | Chouaib IKTACHE (après coup) | fusionné |
+- Fait :
+
+  - `gold/cube.py` : étoile (`dim_machine`, `dim_technicien`, `dim_piece`, `dim_temps`, `fait_interventions`), `kpi_machine`,
+    `kpi_rollup` (ROLLUP site/ligne/machine), `cube_pannes` (CUBE site/type_machine/type_panne/mois) ; recalcul à chaque lot
+    `silver_cdc` ; même fonction en batch (`gold/cube_job.py`, `make gold-cube`) ;
+  - `gold/mesures.py` : agrégats horaires par machine ; live = fenêtre 1 h + **watermark 10 min** (seul watermark) ;
+    historique = MERGE de sommes additives, sans watermark, idempotent (`spark.databricks.delta.write.txnAppId/txnVersion`) ;
+  - `make replay` (`scripts/replay.sh`, `V=n` pour revenir), `make replay-rapport`, `make verif-gold` ;
+  - règle v2 (`quality/suites.py`) : un seul capteur muet → relevé conservé (`nb_capteurs_manquants`, ajouté par `mergeSchema`) ;
+  - robustesse : métaspace 384 Mo, healthcheck sur les executors (`common/sante_streaming.py`), chien de garde dans `streaming_app.py`.
+- Décisions :
+
+  - `LOGIC_VERSION` = **2** (committée) ; les lignes v1 restent dans les tables, les lecteurs filtrent sur la version courante ;
+  - `txnAppId` = identifiant aléatoire stocké dans le dossier du checkpoint (`config.id_idempotence`) : un checkpoint neuf
+    (rejeu ou suppression) donne un nouvel identifiant, sinon Delta ignore les écritures dont les batchId sont déjà « vus » ;
+  - driver streaming : tas 640 Mo + rétention réduite de l'interface Spark (`spark.ui.retained*`).
+  - tables Gold du cube réécrites entièrement (petites) ; `mesures_horaires` partitionnée par `source`.
+- Problèmes : métaspace saturée (driver bloqué mais healthcheck vert) ; premier rejeu v2 sans aucune écriture (txnAppId sans
+  version) — détails dans `docs/notes_rapport.md`.
+- Guide : `docs/guides/phase-3.md`.
+
 ### Règle de travail modifiée (16/12/2026, validée par Haitam)
+
 - Les phases s'enchaînent **sans attendre de « go »** entre elles. Les autres règles restent valables.
 - Une branche par phase, avec une PR fusionnée après les tests ; les relecteurs prévus relisent après coup.
 - Les tâches prévues pour Rim ou Chouaib et réalisées par Haitam avec un assistant sont notées

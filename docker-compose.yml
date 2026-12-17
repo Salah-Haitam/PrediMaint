@@ -266,9 +266,11 @@ services:
   spark-streaming:
     <<: *spark-common
     profiles: ["processing", "full"]
-    # Mémoire du driver : tas Java 512m + plafonds hors tas (métaspace, cache de code,
+    # Mémoire du driver : tas Java 640m + plafonds hors tas (métaspace, cache de code,
     # mémoire directe) pour que JVM + Python (Great Expectations) tiennent dans mem_limit.
-    command: ["bash", "-c", "exec /opt/spark/bin/spark-submit --conf spark.driver.host=spark-streaming --conf spark.driver.memory=512m --conf 'spark.driver.extraJavaOptions=-XX:MaxMetaspaceSize=192m -XX:ReservedCodeCacheSize=64m -XX:MaxDirectMemorySize=128m -Xss512k' /opt/spark_jobs/streaming_app.py"]
+    # retained* : l'interface Spark ne garde que les derniers jobs/étapes (une application
+    # streaming en accumule des milliers, qui finissent par saturer le tas du driver).
+    command: ["bash", "-c", "exec /opt/spark/bin/spark-submit --conf spark.driver.host=spark-streaming --conf spark.driver.memory=640m --conf spark.ui.retainedJobs=200 --conf spark.ui.retainedStages=200 --conf spark.ui.retainedTasks=20000 --conf spark.sql.ui.retainedExecutions=100 --conf spark.sql.streaming.ui.retainedQueries=20 --conf spark.sql.streaming.ui.retainedProgressUpdates=60 --conf 'spark.driver.extraJavaOptions=-XX:MaxMetaspaceSize=384m -XX:ReservedCodeCacheSize=64m -XX:MaxDirectMemorySize=128m -Xss512k' /opt/spark_jobs/streaming_app.py"]
     environment:
       <<: *spark-s3-env
       MALLOC_ARENA_MAX: "2"           # limite la fragmentation mémoire de la glibc (threads JVM)
@@ -282,8 +284,9 @@ services:
       init-minio:
         condition: service_completed_successfully
     healthcheck:
-      # L'interface web du driver répond = l'application tourne
-      test: ["CMD", "curl", "-fs", "http://localhost:4040/api/v1/applications"]
+      # L'application est saine si son interface répond ET qu'au moins un executor lui
+      # est attaché (sinon le driver tourne à vide : redémarrage par « restart »).
+      test: ["CMD-SHELL", "python3 /opt/spark_jobs/common/sante_streaming.py"]
       interval: 20s
       timeout: 5s
       retries: 5

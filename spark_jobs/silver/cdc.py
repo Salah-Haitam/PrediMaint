@@ -26,9 +26,13 @@ from pyspark.sql import functions as F
 
 from common import config, flux
 from quality import suites
+from gold import cube
 from silver import pseudonymisation, validation
 
 NOM = "silver_cdc"
+
+# Identifiant d'idempotence Delta, lié au checkpoint (cf. config.id_idempotence) ; fixé par demarrer()
+_ID_TXN = ""
 
 # Pour chaque table : clé primaire et schéma JSON de l'état "after" (types Debezium).
 # Les timestamps arrivent en texte ISO 8601 ; un DATE arrive en nombre de jours depuis le 01/01/1970.
@@ -133,15 +137,22 @@ def traiter_lot(batch: DataFrame, batch_id: int) -> None:
                 print(f"[SILVER cdc] lot {batch_id} interventions : rejets GE {dict(compteur)}")
                 (rejetes.drop("_cle", "_suppression").withColumn("rejet_ts", F.current_timestamp())
                  .write.format("delta").mode("append")
-                 .option("txnAppId", f"{NOM}:quarantaine").option("txnVersion", batch_id)
+                 .option("txnAppId", f"{_ID_TXN}:quarantaine").option("txnVersion", batch_id)
                  .save(config.table_quarantaine("interventions")))
             etat = valides.unionByName(etat.filter("_suppression"))
 
         _merge(spark, etat, table)
     batch.unpersist()
 
+    # Gold (cube, KPI) : petites tables recalculées dès que la base maintenance change
+    if presents:
+        volumes = cube.construire(spark)
+        print(f"[GOLD cube] lot {batch_id} : {volumes}")
+
 
 def demarrer(spark: SparkSession):
+    global _ID_TXN
+    _ID_TXN = config.id_idempotence(spark, NOM, config.logic_version())
     return (
         flux.lire_kafka(spark, config.TOPICS_CDC, 50_000, tolerer_trous=True)
         .writeStream.queryName(NOM)
