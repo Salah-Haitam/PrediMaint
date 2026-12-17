@@ -1,0 +1,2 @@
+pypandoc-binary==1.15
+pypdf==5.1.0

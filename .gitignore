@@ -30,5 +30,13 @@ Thumbs.db
 
 # --- Cahier des charges (document de l'enseignant) : hors du dépôt ---
 *.pdf
+# ... sauf nos livrables générés (rapport et diapositives)
+!docs/rapport/rapport.pdf
+!docs/soutenance.pdf
 # Sorties locales de la démonstration (journaux de make droit-oubli, contrôles)
 preuves/
+
+# Outils des livrables (installés localement)
+outils/livrables/node_modules/
+outils/livrables/.venv/
+outils/livrables/build/

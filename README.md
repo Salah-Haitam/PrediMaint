@@ -33,8 +33,12 @@ dans `docs/demo_script.md`.
 
 | Livrable | Fichier |
 |---|---|
-| Rapport technique (brouillon Markdown, 15 à 20 pages) | `docs/rapport/rapport.md` |
-| Support de soutenance (13 diapositives, Marp) | `docs/soutenance.md` |
+| Rapport technique (21 pages, dont titre, sommaire et annexes) | `docs/rapport/rapport.pdf`, `rapport.docx` (source : `rapport.md`) |
+| Correspondance avec le cahier des charges | `docs/rapport/conformite_cdc.md` |
+| Support de soutenance (14 diapositives) | `docs/soutenance.pdf`, `soutenance.pptx` (source Marp : `soutenance.md`) |
+| Captures des interfaces et schéma d'architecture | `docs/captures/` |
+| Questions probables du jury, avec réponses | `docs/questions_jury.md` |
+| Ce qui reste à faire par le trinôme | `docs/checklist_finale.md` |
 | Script de démonstration minuté, avec plan B | `docs/demo_script.md` |
 | Fiche de contribution individuelle | `docs/fiche_contribution.md` |
 | Fiche de proposition | `docs/fiche_proposition.md` |
@@ -42,6 +46,10 @@ dans `docs/demo_script.md`.
 | Choix, incidents et limites, phase par phase | `docs/notes_rapport.md` |
 | Guides par phase (explication, démonstration, questions du jury) | `docs/guides/phase-N.md` |
 | Registre RGPD | `governance/registre_rgpd.md` |
+
+Les livrables se régénèrent avec les outils de `outils/livrables/` (Node et Python, installés une fois par
+`make livrables-outils`) : `make captures` (plateforme démarrée), `make captures-governance` (après `make governance`),
+`make schema`, `make rapport`, `make slides`.
 
 ## Prérequis
 

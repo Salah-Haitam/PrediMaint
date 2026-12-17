@@ -1,7 +1,12 @@
 ---
-title: "PrediMaint — Plateforme décisionnelle Big Data pour la maintenance prédictive"
-subtitle: "Rapport technique — Projet Processus Décisionnel Big Data (EMSI)"
-author: "Rim ZAKI, Chouaib IKTACHE, Haitam SALAH-EDDINE"
+title: "PrediMaint"
+subtitle: "Plateforme décisionnelle Big Data pour la maintenance prédictive"
+module: "Module Processus Décisionnel Big Data"
+ecole: "EMSI — École Marocaine des Sciences de l'Ingénieur"
+author:
+  - Rim ZAKI
+  - Chouaib IKTACHE
+  - Haitam SALAH-EDDINE
 date: "Décembre 2026"
 lang: fr
 ---
@@ -139,6 +144,11 @@ flowchart LR
   SPARK -.-> PROM
   GO -.-> OM
 ```
+
+Le schéma ci-dessus est une vue simplifiée. Le schéma détaillé (source Mermaid dans `docs/architecture.md`) montre chaque topic,
+chaque requête streaming et chaque bucket :
+
+![Schéma d'architecture détaillé (exporté de `docs/architecture.md`)](../captures/architecture.png)
 
 Le lakehouse est stocké en **Delta Lake sur MinIO** (API S3), dans les buckets `bronze`, `silver`, `gold`, `quarantine`,
 `checkpoints` et `mlflow`.
@@ -373,6 +383,8 @@ serveur détient des identifiants MinIO (compte `mlflow_rw`, limité au bucket `
 Chaque entraînement crée une version du modèle `predimaint_panne_24h`. Le scoring charge `models:/predimaint_panne_24h@champion` :
 changer de champion ne demande aucune modification de code. Le seuil de décision est porté par un tag de la version.
 
+![MLflow : versions du modèle `predimaint_panne_24h`, tags (seuil, métriques de test, lot) et alias `champion` sur la version 3](../captures/mlflow_registre_champion.png)
+
 \newpage
 
 # 6. MLOps : orchestration Airflow
@@ -410,6 +422,8 @@ flowchart LR
 - Le streaming reste **hors d'Airflow**. C'est un service permanent, surveillé par son healthcheck et un chien de garde ; Airflow
   orchestre des tâches qui se terminent.
 
+![Airflow : dernière exécution du DAG `predimaint_pipeline`, les 7 tâches en succès](../captures/airflow_dag_graphe.png)
+
 \newpage
 
 # 7. Restitution
@@ -430,6 +444,11 @@ Points d'exploitation :
 - Testé : base de métadonnées vidée, puis redémarrage ; le tableau de bord est revenu à l'identique.
 - Les jeux de données sont filtrés sur la dernière `logic_version` : un rejeu ne demande aucune retouche.
 
+![Superset : tableau de bord `predimaint`, vu avec le rôle Analyste (lecture seule)](../captures/superset_dashboard_analyste.png)
+
+Le compteur « Machines en alerte » est à 0 sur cette capture : la probabilité la plus haute (0,63) reste sous le seuil du champion
+(≈ 0,96), choisi pour maximiser le F1 sur la validation. Le classement des machines à risque reste exploitable.
+
 ## 7.2 Grafana et Prometheus (technique)
 
 | Ligne du tableau de bord | Métriques |
@@ -442,6 +461,8 @@ Spark ne valide pas ses offsets dans un groupe de consommateurs Kafka : la métr
 `StreamingQueryListener` publie à la place le `maxOffsetsBehindLatest` mesuré par Spark.
 
 Grafana est entièrement provisionné (source et tableau de bord en fichiers). Prometheus garde 2 jours d'historique.
+
+![Grafana : supervision temps réel (débit Kafka, lag et lots du streaming, capteurs)](../captures/grafana_supervision_temps_reel.png)
 
 \newpage
 
@@ -524,6 +545,12 @@ métadonnées sont stockées dans notre PostgreSQL. Il comprend :
 - **Descriptions et équipes propriétaires**, alignées sur la répartition du trinôme.
 - **Lignage** source → Bronze → Silver → Gold → ML (15 arêtes), créé par l'API REST, avec un lignage de colonne qui montre la
   pseudonymisation.
+
+![OpenMetadata : table Silver `techniciens`, le hash du matricule tagué `PII.NonSensitive` et relié au terme « Pseudonymisation »](../captures/openmetadata_silver_techniciens_tags.png)
+
+![OpenMetadata : lignage des techniciens (PostgreSQL → Bronze → Silver → Gold)](../captures/openmetadata_lignage_techniciens_zoom.png)
+
+![OpenMetadata : lignage des capteurs (Bronze historique et live → Silver → Gold → features → prédictions)](../captures/openmetadata_lignage_capteurs_zoom.png)
 
 \newpage
 

@@ -19,7 +19,8 @@ COMPOSE := docker compose --env-file .env --env-file docker/versions.env
         ingestion streaming cdc-register cdc-status cdc-reset verif-bronze test-silver verif-silver spark-job \
         replay-rapport gold-cube verif-gold mlflow ml-features ml-train ml-score ml verif-ml \
         qualite airflow airflow-run airflow-status viz superset-dashboard superset-export grafana-dashboard metriques \
-        droit-oubli verif-acces verif-roles verif-governance
+        droit-oubli verif-acces verif-roles verif-governance \
+        livrables-outils captures captures-governance schema rapport slides livrables
 
 # Lance un script PySpark ponctuel sur le cluster (ex. make spark-job JOB=tests/verif_bronze.py).
 # --no-deps : le cluster doit déjà tourner (make up) ; sans cette option, « compose run » peut
@@ -233,3 +234,32 @@ demo-governance: check-env ## Catalogue : ingestion Delta Lake + Postgres, tags 
 
 verif-governance: check-env ## Test : tables, colonnes, tags PII, glossaire, propriétaires et lignage dans OpenMetadata
 	$(OM_RUN) python /gouvernance/verif_openmetadata.py
+
+# -----------------------------------------------------------------------------
+# Livrables (Phase 9) : captures d'écran, schéma, rapport PDF/Word, diapositives
+# Outils dans outils/livrables (Node + Python), installés une fois par livrables-outils.
+# -----------------------------------------------------------------------------
+LIV = outils/livrables
+LIV_PY = $(LIV)/.venv/Scripts/python   # Windows (Git Bash) ; sous Linux/macOS : .venv/bin/python
+
+livrables-outils: ## Installe les outils des livrables (Playwright, mermaid-cli, Marp, pandoc, pypdf)
+	cd $(LIV) && npm ci && npx playwright install chromium
+	python -m venv $(LIV)/.venv && $(LIV_PY) -m pip install -r $(LIV)/requirements.txt
+
+captures: ## Captures d'écran des interfaces du profil full (Superset, Grafana, MLflow, Airflow, Spark)
+	cd $(LIV) && node captures.mjs full
+
+captures-governance: ## Captures d'OpenMetadata (après make governance)
+	cd $(LIV) && node captures.mjs governance
+
+schema: ## Exporte le schéma Mermaid de docs/architecture.md en docs/captures/architecture.png
+	cd $(LIV) && mkdir -p build && awk '/^```mermaid/{f=1;next} /^```/{if(f){exit}} f' ../../docs/architecture.md > build/architecture.mmd \
+	  && npx mmdc -i build/architecture.mmd -o ../../docs/captures/architecture.png -b white -s 3 -w 1600
+
+rapport: ## Construit docs/rapport/rapport.pdf et rapport.docx (pandoc + Chromium)
+	$(LIV_PY) $(LIV)/construire_rapport.py
+
+slides: ## Exporte les diapositives Marp en docs/soutenance.pdf et soutenance.pptx
+	bash $(LIV)/construire_slides.sh
+
+livrables: schema rapport slides ## Schéma, rapport et diapositives

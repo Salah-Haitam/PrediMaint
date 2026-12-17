@@ -8,7 +8,7 @@
 | Quand | Action | Vérifier |
 |---|---|---|
 | La veille | `make demo` complet, puis `make airflow-run` (≈ 25 min) | DAG en succès, champion dans MLflow |
-| La veille | **Enregistrer une vidéo** de toute la démo (plan B ultime) et faire des captures de chaque écran | vidéo lisible hors ligne |
+| La veille | **Enregistrer une vidéo** de toute la démo (plan B ultime) ; rafraîchir les captures (`make captures`, `make captures-governance` : `docs/captures/`) | vidéo lisible hors ligne |
 | La veille | `make droit-oubli T=12 > preuves/droit_oubli.log` (≈ 8 min, trop long en direct) | `RÉSULTAT : OK` et `exit 0` à la fin |
 | La veille | `make verif-bronze verif-silver verif-gold verif-ml > preuves/verifs.log` | 4 × `RÉSULTAT : OK` |
 | H − 45 min | fermer les autres applications ; Docker Desktop démarré ; `make demo` | bilan affiché, `lag total` proche de 0 |
@@ -33,7 +33,7 @@ Le dossier `preuves/` est local : il n'est pas versionné et n'est ajouté à au
 | 9:30 | Haitam | **Sécurité** | fenêtre `analyste` : pas d'édition ni de SQL Lab ; `make verif-acces` (20 s) | « bi_ro ne voit pas bronze ; l'analyste ne peut rien modifier. » | `make verif-roles` |
 | 10:30 | Haitam | **Droit à l'oubli** | `preuves/droit_oubli.log` (étapes 0 à 4 et résultat) ; `SELECT * FROM droits_oubli` | « Postgres, tombstone et compaction Kafka, Bronze, Silver, Gold, VACUUM du time travel : 0 donnée restante. » | — (déjà un journal) |
 | 11:30 | Haitam | **Catalogue** | captures OpenMetadata : tags PII, lignage de `silver.techniciens`, glossaire | « OpenMetadata ne tourne jamais avec full (RAM) : on montre le résultat de `make demo-governance`. » | — |
-| 12:00 | Haitam | Conclusion | diapositive 12 | limites et bilan | — |
+| 12:00 | Haitam | Conclusion | diapositive 13 | limites et bilan | — |
 
 ## Option : OpenMetadata en direct (si le jury le demande, ≈ 4 min)
 
