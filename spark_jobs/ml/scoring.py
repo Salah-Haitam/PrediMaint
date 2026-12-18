@@ -37,15 +37,16 @@ TABLE = "predictions"
 
 
 def charger_champion(spark, numero: str) -> PipelineModel:
-    """Charge le modèle Spark de la version « champion » du Model Registry.
+    """Charge le modèle Spark d'une version du Model Registry (celle du champion, ou celle
+    figée pour la soutenance par make freeze-demo).
 
     mlflow.spark.load_model() échoue ici sur un défaut de Hadoop 3.3.4 (copie d'un dossier
     local vers S3A : « Cannot get relative path »). On fait la même chose en 3 étapes :
-    1. téléchargement de l'artefact du registre (models:/...@champion) en local ;
+    1. téléchargement de l'artefact du registre (models:/<nom>/<numéro>) en local ;
     2. copie fichier par fichier vers s3a://mlflow/tmp/ (lisible par les executors) ;
     3. PipelineModel.load() depuis S3A.
     """
-    local = os.path.join(mlflow.artifacts.download_artifacts(f"models:/{NOM_MODELE}@champion"), "sparkml")
+    local = os.path.join(mlflow.artifacts.download_artifacts(f"models:/{NOM_MODELE}/{numero}"), "sparkml")
     dest = f"s3a://mlflow/tmp/scoring-v{numero}"
     jvm = spark.sparkContext._jvm
     fs = jvm.org.apache.hadoop.fs.Path(dest).getFileSystem(spark.sparkContext._jsc.hadoopConfiguration())
@@ -89,9 +90,10 @@ def ecrire(spark, preds) -> str:
     return chemin
 
 
-def champion(client: MlflowClient):
-    """Version « champion » du Model Registry et son seuil de décision (tag)."""
-    version = client.get_model_version_by_alias(NOM_MODELE, "champion")
+def champion(client: MlflowClient, alias: str = "champion"):
+    """Version du Model Registry désignée par un alias (« champion » par défaut) et son seuil
+    de décision (tag « seuil »)."""
+    version = client.get_model_version_by_alias(NOM_MODELE, alias)
     return version, float(version.tags["seuil"])
 
 

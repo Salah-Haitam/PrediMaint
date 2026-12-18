@@ -465,7 +465,9 @@ toutes les 30 s : l'heure en cours est estimée sur les 3 dernières minutes de 
 modèle champion et le même seuil, puis fusionnée dans `gold/predictions` (le scoring nocturne la réécrit ensuite). Mesure : alerte
 écrite dans Gold **4,8 min** après la commande sur M-042 (champion v3), **6,5 min** sur M-061 (champion v4), donc visible dans
 Superset en moins de 8 min, avant la panne (10 min).
-C'est un mode de démonstration, documenté comme tel : la sensibilité varie selon les machines et le type de panne.
+C'est un mode de démonstration, documenté comme tel : la sensibilité varie selon les machines et le type de panne. La veille
+de la soutenance, `make freeze-demo` met le DAG nocturne en pause et fige la version du modèle utilisée (alias MLflow `demo`) :
+le délai mesuré ce jour-là reste valable le jour J.
 
 ## 7.2 Grafana et Prometheus (technique)
 
@@ -478,9 +480,11 @@ C'est un mode de démonstration, documenté comme tel : la sensibilité varie se
 Spark ne valide pas ses offsets dans un groupe de consommateurs Kafka : la métrique classique de lag est donc aveugle. Un
 `StreamingQueryListener` publie à la place le `maxOffsetsBehindLatest` mesuré par Spark.
 
+Une requête sans nouvelle donnée ne lance aucun micro-batch. Le listener compte donc aussi les événements « idle » de Spark
+(toutes les 10 s) comme preuve de vie : seule une requête réellement bloquée passe au rouge (10 min sans activité).
 Grafana est entièrement provisionné (source et tableau de bord en fichiers). Prometheus garde 2 jours d'historique.
 
-![Grafana : supervision temps réel (débit Kafka, lag et lots du streaming, capteurs)](../captures/grafana_supervision_temps_reel.png)
+![Grafana : supervision temps réel, haut du tableau de bord (débit Kafka, lag et lots du streaming, état des capteurs) ; capture complète avec les courbes des capteurs dans `docs/captures/grafana_supervision_temps_reel.png`](../captures/grafana_supervision_apercu.png){height=80mm}
 
 \newpage
 

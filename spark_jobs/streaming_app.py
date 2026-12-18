@@ -30,19 +30,32 @@ PORT_METRIQUES = 9109   # page /metrics lue par Prometheus (Phase 6)
 
 class SuiviPrometheus(StreamingQueryListener):
     """À la fin de chaque micro-batch, publie ses chiffres pour Prometheus/Grafana :
-    retard Kafka (offsets pas encore lus), débit, durée du lot, heure du dernier lot."""
+    retard Kafka (offsets pas encore lus), débit, durée du lot, heure du dernier lot.
+
+    Une requête sans nouvelle donnée (historique déjà rejoué, CDC calme) ne lance aucun
+    micro-batch : Spark 3.5 émet alors un événement « idle » (toutes les 10 s). On le compte
+    comme une preuve de vie (predimaint_streaming_actif_ts), sinon une requête saine mais
+    sans données paraîtrait bloquée dans Grafana."""
+
+    def __init__(self):
+        super().__init__()
+        self.noms = {}                       # id de requête -> nom (l'événement idle n'a pas le nom)
 
     def onQueryStarted(self, event):
-        pass
+        nom = event.name or "sans_nom"
+        self.noms[str(event.id)] = nom
+        metriques.fixer("predimaint_streaming_actif_ts", time.time(), requete=nom)
 
     def onQueryProgress(self, event):
         p = event.progress
         nom = p.name or "sans_nom"
+        maintenant = time.time()
         metriques.fixer("predimaint_streaming_lignes_lot", p.numInputRows, requete=nom)
         metriques.fixer("predimaint_streaming_debit_entree", p.inputRowsPerSecond or 0, requete=nom)
         metriques.fixer("predimaint_streaming_debit_traitement", p.processedRowsPerSecond or 0, requete=nom)
         metriques.fixer("predimaint_streaming_duree_lot_ms", p.batchDuration, requete=nom)
-        metriques.fixer("predimaint_streaming_dernier_lot_ts", time.time(), requete=nom)
+        metriques.fixer("predimaint_streaming_dernier_lot_ts", maintenant, requete=nom)
+        metriques.fixer("predimaint_streaming_actif_ts", maintenant, requete=nom)
         metriques.ajouter("predimaint_streaming_lignes_total", p.numInputRows, requete=nom)
         for source in p.sources:
             # Source Kafka : Spark mesure le retard sur le dernier offset de chaque partition
@@ -53,7 +66,8 @@ class SuiviPrometheus(StreamingQueryListener):
                                 topics=topics[0] if topics else source.description)
 
     def onQueryIdle(self, event):
-        pass
+        nom = self.noms.get(str(event.id), "sans_nom")
+        metriques.fixer("predimaint_streaming_actif_ts", time.time(), requete=nom)
 
     def onQueryTerminated(self, event):
         pass
@@ -67,6 +81,7 @@ def demarrer_metriques(spark) -> None:
     metriques.decrire("predimaint_streaming_debit_traitement", "Lignes par seconde traitées (dernier lot)")
     metriques.decrire("predimaint_streaming_duree_lot_ms", "Durée du dernier micro-batch (ms)")
     metriques.decrire("predimaint_streaming_dernier_lot_ts", "Heure (epoch) du dernier micro-batch")
+    metriques.decrire("predimaint_streaming_actif_ts", "Heure (epoch) du dernier signe de vie (micro-batch ou idle)")
     metriques.decrire("predimaint_streaming_executors", "Executors attachés au driver streaming")
     metriques.demarrer_serveur(PORT_METRIQUES)
     spark.streams.addListener(SuiviPrometheus())

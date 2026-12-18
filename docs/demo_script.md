@@ -8,10 +8,11 @@
 | Quand | Action | Vérifier |
 |---|---|---|
 | La veille | `make demo` complet, puis `make airflow-run` (≈ 25 min) | DAG en succès, champion dans MLflow |
+| La veille | **`make freeze-demo`**, puis mesurer le délai de `make demo-panne` sur **M-042, M-061 et M-010** (une machine après l'autre, ≈ 10 min chacune) ; noter le délai de chaque machine et garder la plus rapide pour le jour J | `PLATEFORME GELÉE … version N` ; `ALERTE écrite … X min après la commande` pour chaque machine |
 | La veille | **Enregistrer une vidéo** de toute la démo (plan B ultime) ; rafraîchir les captures (`make captures`, `make captures-governance` : `docs/captures/`) | vidéo lisible hors ligne |
 | La veille | `make droit-oubli T=12 > preuves/droit_oubli.log` (≈ 8 min, trop long en direct) | `RÉSULTAT : OK` et `exit 0` à la fin |
 | La veille | `make verif-bronze verif-silver verif-gold verif-ml > preuves/verifs.log` | 4 × `RÉSULTAT : OK` |
-| H − 45 min | fermer les autres applications ; Docker Desktop démarré ; `make demo` | bilan affiché, `lag total` proche de 0 |
+| H − 45 min | fermer les autres applications ; Docker Desktop démarré ; `make demo` | bilan affiché, `lag total` proche de 0, **`PLATEFORME GELÉE`** avec la même version que la veille |
 | H − 10 min | ouvrir les onglets : Superset (connecté en `analyste` dans une fenêtre privée, `admin` dans l'autre), Grafana, Airflow, MLflow, Spark UI (4040), console MinIO | chaque page s'affiche |
 | H − 5 min | un terminal à la racine du dépôt, police agrandie | `make help` |
 | H − 5 min | **un second terminal** pour la panne de démonstration ; vérifier que M-042 n'a pas eu de panne dans l'heure d'horloge en cours (`docker compose logs --since 60m iot-simulator \| grep M-042`) | aucune ligne `PANNE M-042` |
@@ -23,7 +24,7 @@ Le dossier `preuves/` est local : il n'est pas versionné et n'est ajouté à au
 | Temps | Qui | Étape | Commande ou écran | Ce qu'on dit | Plan B |
 |---|---|---|---|---|---|
 | 0:00 | Haitam | **Plateforme en marche** | terminal : `docker compose ps` (ou la fin de `make demo`) | « 15 services, chacun avec une limite mémoire, 11 Go au total. » | `make demo` (40 s) |
-| 0:30 | Haitam | *(second terminal, sans s'arrêter)* lancer `make demo-panne M=M-042` | `[DÉMO] commande envoyée : M-042, dégradation « roulement » sur 600 s` | « Je lance une panne de démonstration : on y revient à 8:30. » | voir « Panne de démonstration » ci-dessous |
+| 0:30 | Haitam | *(second terminal, sans s'arrêter)* lancer `make demo-panne M=<machine la plus rapide mesurée la veille>` (M-010 au 18/12) | `[DÉMO] commande envoyée : M-042, dégradation « roulement » sur 600 s` | « Je lance une panne de démonstration : on y revient à 8:30. » | voir « Panne de démonstration » ci-dessous |
 | 1:00 | Rim | **Ingestion en direct** | Grafana, ligne Kafka : débit `iot.sensors.raw` ≈ 18 msg/s ; `make kafka-offsets` deux fois | « Les capteurs arrivent dans Kafka, puis l'historique de 6,46 M relevés est rejoué dans le même journal. » | `make kafka-sample` (3 messages bruts) |
 | 2:00 | Rim | **CDC Debezium** | terminal : `docker compose logs --tail 6 intervention-writer` (`[INSERT] … en_cours`, `[UPDATE] … terminee`), puis `make kafka-sample T=maintenance.public.interventions` (enveloppe Debezium `before`/`after`/`op`) | « Chaque panne du simulateur devient une intervention dans Postgres ; Debezium publie chaque INSERT et UPDATE. » | capture des événements `c`/`u` |
 | 3:00 | Rim | **Médaillon et qualité** | Spark UI (4040) : 6 requêtes ; console MinIO : buckets ; `preuves/verifs.log` (verif-silver) | « Bronze = Kafka à l'offset près. GE dans `foreachBatch` : rejets = anomalies injectées, avec leur raison. » | `preuves/verifs.log` |
@@ -55,6 +56,9 @@ et le scoring est nocturne ; ici, elle est accélérée en 10 minutes et un scor
    | M-042, champion v3 (seuil 0,956) | + 4,8 min (0,971) | ≤ + 6,3 min | + 10 min |
    | M-042, champion v3, 2e essai | + 4,7 min (0,964) | ≤ + 6,2 min (capture prise à ≈ + 6 min) | + 10 min |
    | M-061, champion v4 (seuil 0,955) | + 6,5 min (0,961) | ≤ + 8 min (capture prise à ≈ + 7 min) | + 10 min |
+   | **Plateforme gelée (v4)**, 3 machines en même temps : M-010 | **+ 5,5 min (0,972)** | ≤ + 7 min | + 10 min |
+   | même essai : M-061 | + 6,5 min (0,964) | ≤ + 8 min | + 10 min |
+   | même essai : M-042 (panne de démo 1 h plus tôt) | + 8,1 min (0,957, à peine au-dessus du seuil) | ≤ + 9,5 min | + 10 min |
 
    Le premier cycle de scoring arrive à ≈ + 1 min (démarrage de Spark), puis un cycle toutes les 30 s ; la probabilité monte
    nettement 30 à 60 s avant l'alerte (M-042 à 0,85, M-061 à 0,88). Superset : cache des jeux de prédictions 30 s,
@@ -70,7 +74,8 @@ et le scoring est nocturne ; ici, elle est accélérée en 10 minutes et un scor
    - ne pas réutiliser une machine dans la même heure d'horloge après sa panne (l'heure de la panne est exclue du scoring) ;
      machines de secours : M-061 ou M-010 (même type de panne) ;
    - toutes les machines ne réagissent pas avec la même force (M-042 ≈ 5 min, M-061 ≈ 6,5 min) ; la sensibilité dépend de
-     l'historique de la machine et du modèle champion, qui change à chaque réentraînement nocturne : **refaire la mesure la veille** ;
+     l'historique de la machine et du modèle champion, qui change à chaque réentraînement nocturne : **geler la plateforme
+     (`make freeze-demo`) et refaire la mesure la veille** ; gelée, elle garde le modèle mesuré (DAG en pause, alias MLflow `demo`) ;
    - `make demo-score` relance seulement le scoring de démonstration (12 min, toutes les 30 s), sans forcer de panne.
 
 ## Option : OpenMetadata en direct (si le jury le demande, ≈ 4 min)

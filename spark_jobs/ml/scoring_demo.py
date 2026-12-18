@@ -11,7 +11,8 @@ Ce que fait ce job, en boucle (toutes les --intervalle-s secondes, pendant --dur
      minutes (moyenne, écart-type, nombre de relevés : mêmes colonnes qu'une heure de Gold) ;
   3. les features sont calculées par features.construire() : MÊME logique que l'entraînement
      (fenêtres glissantes sur le passé, lags, z-score 7 j, temps depuis la dernière panne) ;
-  4. le modèle « champion » du registre MLflow score l'heure en cours ; l'alerte utilise SON seuil ;
+  4. le modèle « champion » du registre MLflow (ou la version figée par make freeze-demo, alias
+     « demo ») score l'heure en cours ; l'alerte utilise SON seuil ;
   5. MERGE dans gold/predictions (même clé que le scoring nocturne : machine, heure, version du
      modèle). Superset affiche la dernière heure de chaque machine : l'alerte apparaît.
 
@@ -26,6 +27,7 @@ from __future__ import annotations
 import argparse
 import time
 
+from mlflow.exceptions import MlflowException
 from mlflow.tracking import MlflowClient
 from pyspark.sql import Window
 from pyspark.sql import functions as F
@@ -36,6 +38,7 @@ from ml.entrainement import preparer_mlflow_spark
 from ml.scoring import champion, charger_champion, ecrire, predire
 
 CAPTEURS = features.CAPTEURS
+ALIAS_GEL = "demo"          # alias MLflow posé par make freeze-demo (scripts/gel_demo.sh)
 
 
 def heure_en_cours(spark, fenetre_min: int):
@@ -76,8 +79,16 @@ def main() -> None:
 
     spark = config.session("ml-scoring-demo")
     preparer_mlflow_spark(spark)
-    version, seuil = champion(MlflowClient())
+    # Plateforme gelée pour la soutenance (make freeze-demo) : l'alias « demo » fixe la version
+    # utilisée, même si une exécution nocturne promeut entre-temps un autre champion.
+    try:
+        version, seuil = champion(MlflowClient(), ALIAS_GEL)
+        origine = f"version figée par make freeze-demo (alias « {ALIAS_GEL} »)"
+    except MlflowException:
+        version, seuil = champion(MlflowClient())
+        origine = "alias « champion » (plateforme non gelée)"
     modele = charger_champion(spark, version.version)
+    print(f"[démo] modèle : {origine}", flush=True)
     feats = features.colonnes_features()
     debut = a.depuis or time.time()
     print(f"[démo] modèle v{version.version} ({version.tags.get('algorithme')}), seuil d'alerte {seuil:.3f} ; "

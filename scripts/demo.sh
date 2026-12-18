@@ -6,7 +6,7 @@
 # est sautée (données présentes, historique déjà dans Kafka, champion existant...).
 #
 #   1. .env et images            5. lag du streaming (Bronze -> Silver -> Gold)
-#   2. profil full + ingestion   6. modèle champion (sinon : exécution du DAG Airflow)
+#   2. profil full + ingestion   6. modèle champion (sinon : exécution du DAG Airflow) et état du gel
 #   3. services healthy          7. contrôles rapides (droits MinIO, rôles Superset)
 #   4. historique dans Kafka     8. bilan et adresses
 #
@@ -85,6 +85,9 @@ else
   echo "aucun champion : lancement du DAG Airflow (≈ 25 min, suivi : make airflow-status)"
   bash scripts/airflow_run.sh
 fi
+echo
+echo "--- Mode soutenance (gel) ---"
+bash scripts/gel_demo.sh etat || echo "état du gel illisible (Airflow ou MLflow indisponible)"
 
 etape "7. Contrôles rapides de sécurité"
 bash scripts/verif_acces_minio.sh 2>/dev/null | tail -1

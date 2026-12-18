@@ -94,6 +94,9 @@ But : prouver que le dépôt fonctionne **en suivant seulement le README**, sans
 
 - [ ] Répétition complète **à trois**, chronométrée : 15 min de présentation (qui présente quoi : commentaires de
       `docs/soutenance.md`) puis la démonstration de `docs/demo_script.md`
+- [ ] La veille : `make freeze-demo`, puis mesurer le délai de `make demo-panne` sur M-042, M-061 et M-010 (noter chaque délai ;
+  garder la machine la plus rapide) ; le jour J, `make demo` doit afficher « PLATEFORME GELÉE » et la même version du champion
+- [ ] Après la soutenance : `make unfreeze-demo`
 - [ ] Répéter la panne de démonstration : `make demo-panne M=M-042` lancée à 0:30, alerte visible dans Superset avant 8:30
   (5 à 7 min mesurées) ; noter le délai obtenu sur le PC de la soutenance
 - [ ] Répéter les transitions entre orateurs et les questions de `docs/questions_jury.md`

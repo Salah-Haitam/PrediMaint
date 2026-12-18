@@ -57,9 +57,15 @@ serie("Retard Kafka par requête (messages non lus)",
       description="maxOffsetsBehindLatest mesuré par Spark à la fin de chaque micro-batch (lag des consommateurs)")
 serie("Débit traité (lignes/s)", [("predimaint_streaming_debit_traitement", "{{requete}}")], 12, 10)
 serie("Durée des micro-batchs", [("predimaint_streaming_duree_lot_ms / 1000", "{{requete}}")], 0, 18, w=12, unite="s")
-stat("Secondes depuis le dernier micro-batch (max)", "max(time() - predimaint_streaming_dernier_lot_ts)",
-     12, 18, w=6, unite="s", seuils=ROUGE_SI(120),
-     description="Au-delà de 2 minutes, une requête ne traite plus rien")
+# Preuve de vie : dernier micro-batch OU dernier événement « idle » (requête saine sans nouvelle
+# donnée, émis toutes les 10 s par Spark). Un micro-batch silver_cdc recalcule le cube Gold (≈ 2 à 3 min) :
+# orange au-delà de 4 min, rouge au-delà de 10 min (requête réellement bloquée).
+stat("Secondes depuis la dernière activité du streaming (max)",
+     "max(time() - predimaint_streaming_actif_ts)",
+     12, 18, w=6, unite="s",
+     seuils=[{"color": "green", "value": None}, {"color": "orange", "value": 240}, {"color": "red", "value": 600}],
+     description="Pour chaque requête : dernier micro-batch ou dernier signal « idle » (pas de nouvelle donnée). "
+                 "Orange > 4 min (lot long, ex. recalcul du cube), rouge > 10 min (requête bloquée).")
 stat("Executors du streaming", "predimaint_streaming_executors", 18, 18, w=6,
      seuils=[{"color": "red", "value": None}, {"color": "green", "value": 1}])
 stat("Lignes lues depuis le démarrage", "sum(predimaint_streaming_lignes_total)", 12, 22, w=12)
@@ -87,7 +93,7 @@ tableau = {
     "uid": "predimaint-supervision",
     "tags": ["predimaint", "kafka", "spark"],
     "timezone": "browser", "schemaVersion": 39, "version": 1, "editable": False,
-    "refresh": "15s", "time": {"from": "now-1h", "to": "now"},
+    "refresh": "15s", "time": {"from": "now-15m", "to": "now"},
     "templating": {"list": [{
         "name": "machine", "label": "Machine", "type": "query", "datasource": DS,
         "query": {"query": "label_values(predimaint_capteur_valeur, machine_id)", "refId": "machine"},
