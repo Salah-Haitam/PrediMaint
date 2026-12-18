@@ -12,7 +12,7 @@
   "editable": false,
   "refresh": "15s",
   "time": {
-    "from": "now-1h",
+    "from": "now-15m",
     "to": "now"
   },
   "templating": {
@@ -368,13 +368,13 @@
     },
     {
       "type": "stat",
-      "title": "Secondes depuis le dernier micro-batch (max)",
+      "title": "Secondes depuis la dernière activité du streaming (max)",
       "id": 9,
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Au-delà de 2 minutes, une requête ne traite plus rien",
+      "description": "Pour chaque requête : dernier micro-batch ou dernier signal « idle » (pas de nouvelle donnée). Orange > 4 min (lot long, ex. recalcul du cube), rouge > 10 min (requête bloquée).",
       "gridPos": {
         "h": 4,
         "w": 6,
@@ -392,8 +392,12 @@
                 "value": null
               },
               {
+                "color": "orange",
+                "value": 240
+              },
+              {
                 "color": "red",
-                "value": 120
+                "value": 600
               }
             ]
           }
@@ -415,7 +419,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max(time() - predimaint_streaming_dernier_lot_ts)",
+          "expr": "max(time() - predimaint_streaming_actif_ts)",
           "refId": "A"
         }
       ]

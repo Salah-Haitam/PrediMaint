@@ -40,6 +40,10 @@ Un scoring de démonstration tourne toutes les 30 s, avec le modèle champion et
 `gold/predictions` en 5 à 7 min (mesuré), puis apparaît dans Superset (compteur « Machines en alerte » et « Top 10 des machines par risque »).
 Ce mode sert **uniquement à la soutenance** ; en fonctionnement normal, le scoring est nocturne (DAG Airflow).
 
+**Gel pour la soutenance.** La veille, `make freeze-demo` met le DAG nocturne en pause et fige la version du modèle utilisée
+par le scoring de démo (alias MLflow `demo`). `make demo` affiche « PLATEFORME GELÉE » et la version. Après la soutenance :
+`make unfreeze-demo`.
+
 ## Livrables
 
 | Livrable | Fichier |

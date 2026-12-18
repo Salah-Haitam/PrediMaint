@@ -2,6 +2,7 @@
 // Captures d'écran des interfaces (Playwright, Chromium headless) -> docs/captures/
 //   node captures.mjs full         Superset (rôle Analyste), Grafana, MLflow, Airflow, Spark
 //   node captures.mjs governance   OpenMetadata (table Silver + tags PII, lignage)
+//   node captures.mjs grafana      Grafana seul (après au moins 5 min de fonctionnement)
 // Identifiants lus dans ../../.env (jamais affichés ni écrits).
 // Chaque capture vérifie que la page n'affiche ni erreur ni page de connexion.
 // Responsable : Haitam SALAH-EDDINE (avec assistant)
@@ -36,6 +37,38 @@ async function nouvellePage(options = {}) {
   return ctx.newPage();
 }
 
+async function grafana() {
+  // --- Grafana : tableau de bord temps réel (15 dernières minutes, mode kiosque) ---
+  // Garde : les 3 sources (Kafka, streaming, simulateur) doivent être « up » sans interruption
+  // depuis au moins 5 minutes, sinon les courbes seraient encore presque vides.
+  const garde = await (await fetch("http://127.0.0.1:9090/api/v1/query?query=" + encodeURIComponent(
+    '(count_over_time(up{job=~"kafka|spark-streaming|iot-simulator"}[5m]) >= 19) ' +
+    'and (min_over_time(up{job=~"kafka|spark-streaming|iot-simulator"}[5m]) == 1)'))).json();
+  const sources = garde.data.result.length;         // 20 relevés (toutes les 15 s), tous à 1
+  if (sources < 3) erreurs.push(`grafana : ${sources}/3 sources « up » depuis 5 min (attendre avant la capture)`);
+  // Fenêtre haute : Grafana ne dessine que les panneaux visibles (chargement paresseux),
+  // une capture « pleine page » laisserait les dernières lignes vides.
+  const p = await nouvellePage({ viewport: { width: 1600, height: 2200 } });
+  await p.goto("http://127.0.0.1:3000/login");
+  await p.fill("input[name=user]", "admin");
+  await p.fill("input[name=password]", ENV.GRAFANA_ADMIN_PASSWORD);
+  await p.click("button[type=submit]");
+  await p.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 30000 });
+  await p.goto("http://127.0.0.1:3000/d/predimaint-supervision?orgId=1&from=now-15m&to=now&kiosk");
+  await p.waitForLoadState("networkidle");
+  await p.mouse.wheel(0, 3000);                       // force le rendu des panneaux du bas
+  await p.waitForTimeout(3000);
+  await p.mouse.wheel(0, -3000);
+  await p.waitForLoadState("networkidle");
+  await p.waitForTimeout(8000);
+  const sansDonnees = await p.locator("text=No data").count();
+  if (sansDonnees) erreurs.push(`grafana : ${sansDonnees} panneau(x) « No data »`);
+  await capturer("grafana_supervision_temps_reel", p, { pleinePage: true, interdit: [/No data/, /Welcome to Grafana/] });
+  // Aperçu pour le rapport (page A4) : lignes Kafka et streaming, plus les indicateurs des capteurs
+  await p.screenshot({ path: resolve(SORTIE, "grafana_supervision_apercu.png"), clip: { x: 0, y: 0, width: 1600, height: 1240 } });
+  console.log("[capture] grafana_supervision_apercu.png");
+}
+
 async function full() {
   // --- Superset : tableau de bord métier, connecté avec le rôle Analyste (lecture seule) ---
   let p = await nouvellePage();
@@ -52,17 +85,7 @@ async function full() {
   if (vides) erreurs.push(`superset : ${vides} graphique(s) sans résultat`);
   await capturer("superset_dashboard_analyste", p, { pleinePage: true, interdit: [/Unexpected error/i, /Access is Denied/i] });
 
-  // --- Grafana : tableau de bord temps réel (30 dernières minutes, mode kiosque) ---
-  p = await nouvellePage();
-  await p.goto("http://127.0.0.1:3000/login");
-  await p.fill("input[name=user]", "admin");
-  await p.fill("input[name=password]", ENV.GRAFANA_ADMIN_PASSWORD);
-  await p.click("button[type=submit]");
-  await p.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 30000 });
-  await p.goto("http://127.0.0.1:3000/d/predimaint-supervision?orgId=1&from=now-30m&to=now&kiosk");
-  await p.waitForLoadState("networkidle");
-  await p.waitForTimeout(8000);
-  await capturer("grafana_supervision_temps_reel", p, { pleinePage: true, interdit: [/No data/, /Welcome to Grafana/] });
+  await grafana();
 
   // --- MLflow : runs de l'expérience et modèle champion du registre ---
   p = await nouvellePage();
@@ -163,7 +186,9 @@ async function governance() {
 }
 
 try {
-  if (process.argv[2] === "governance") await governance(); else await full();
+  if (process.argv[2] === "governance") await governance();
+  else if (process.argv[2] === "grafana") await grafana();
+  else await full();
 } catch (e) {
   erreurs.push(String(e).split("\n")[0]);
 } finally {

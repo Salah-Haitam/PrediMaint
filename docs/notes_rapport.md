@@ -920,3 +920,55 @@ reste exploitable. C'est expliqué dans le rapport (§ 7.1).
 - La sensibilité dépend de la machine et du type de panne. M-042 + roulement est testée ; M-061 et M-010 servent de secours.
 - L'heure de la panne est exclue du scoring (`en_arret`) : on ne réutilise pas une machine dans la même heure d'horloge.
 - Les dégradations naturelles du simulateur apparaissent aussi dans le Top 10 (ex. M-088 à 0,87), ce qui est le comportement attendu.
+
+## Phase 11 : Grafana corrigé, mode soutenance (gel de la plateforme)
+
+### Grafana : diagnostic
+
+Toutes les expressions du tableau de bord ont été évaluées dans l'API de Prometheus :
+- les 4 cibles sont `up` ;
+- chaque requête renvoie des séries (débit par topic, lag des 4 requêtes Kafka, débit et durée des 6 requêtes Spark, capteurs).
+
+Les sources, les noms de métriques et le scrape étaient donc corrects. Trois causes expliquaient l'aspect « presque vide » et le
+panneau rouge :
+
+1. **Panneau rouge « Secondes depuis le dernier micro-batch (max) »** (seuil à 2 min) : c'était un faux positif.
+   - En Spark 3.5, une requête sans nouvelle donnée ne lance aucun micro-batch : historique déjà rejoué, CDC calme. Elle émet
+     seulement un événement `onQueryIdle` toutes les 10 s, que le listener ignorait.
+   - Un micro-batch `silver_cdc` recalcule le cube Gold et dure de 2 à 3 min.
+   - Le maximum dépassait donc 2 min alors que tout fonctionnait.
+2. **Moitié basse vide sur les captures** : Grafana ne dessine que les panneaux visibles (chargement paresseux). La capture
+   « pleine page » avec une fenêtre de 1 000 px laissait vides la ligne « Capteurs » et les 4 panneaux de la machine.
+3. **Courbes courtes** : la fenêtre par défaut était d'1 h. Après un redémarrage, la plupart de la largeur restait vide.
+
+### Corrections
+
+- Le listener publie `predimaint_streaming_actif_ts`, mis à jour à chaque micro-batch **et** à chaque événement idle. Le nom de
+  la requête est retrouvé par son identifiant (`onQueryStarted`).
+- Le panneau devient « Secondes depuis la dernière activité du streaming (max) » : vert, puis orange au-delà de 4 min (lot
+  long), puis rouge au-delà de 10 min (requête bloquée). Mesuré sur 5 min : maximum ≈ 175 s (`silver_cdc` pendant son lot).
+- Fenêtre par défaut : 15 min. Le JSON est régénéré par `monitoring/generer_dashboard_grafana.py` et provisionné au démarrage
+  (vérifié après un redémarrage de Grafana).
+- Capture : `node captures.mjs grafana`.
+  - Fenêtre de 2 200 px et défilement, pour que les 22 panneaux soient dessinés.
+  - **Garde** : refus si les 3 sources ne sont pas `up` sur les 20 derniers scrapes (5 min).
+  - Refus si un panneau affiche « No data ».
+
+### Mode soutenance (gel)
+
+- Mesure avec la plateforme gelée (v4, seuil 0,955), 3 pannes forcées en même temps, un seul scoring de démo :
+  M-010 + 5,5 min (0,972), M-061 + 6,5 min (0,964), M-042 + 8,1 min (0,957). M-042 avait eu une panne de démo une heure
+  plus tôt : ses features d'historique (temps depuis la dernière panne, z-score) la rendent moins sensible. On choisit donc la
+  machine la plus rapide la veille, parmi des machines sans panne récente.
+- Problème observé en Phase 10 : le redémarrage de Docker a lancé l'exécution nocturne manquée, qui a promu un champion v4
+  (autre seuil, autre délai d'alerte) entre deux mesures.
+- `make freeze-demo` (`scripts/gel_demo.sh gel`) :
+  - met le DAG `predimaint_pipeline` en pause ;
+  - pose l'alias MLflow **`demo`** sur la version du champion ;
+  - refuse de geler si une exécution est en cours, car elle pourrait encore promouvoir un modèle.
+- `scoring_demo.py` utilise l'alias `demo` s'il existe, sinon `champion`. Même si une promotion avait lieu, la démo garderait
+  la version mesurée. Le modèle est chargé par son numéro de version (`models:/<nom>/<n>`), et non plus par `@champion`.
+- `make unfreeze-demo` retire l'alias et réactive le DAG. Sans rattrapage, Airflow lance aussitôt la dernière échéance de 03:00
+  si elle n'a pas tourné.
+- `make demo` affiche l'état : « PLATEFORME GELÉE … version N » ou « NON GELÉE », le champion actuel, et une alerte si la version
+  figée n'est plus le champion. Dans ce cas, Superset afficherait les prédictions de la version la plus récente.

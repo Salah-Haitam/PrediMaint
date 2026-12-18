@@ -169,7 +169,7 @@
 - `Makefile` avec `SHELL := bash` (Git Bash sous Windows), sans aucune commande propre à cmd ou PowerShell.
   Cibles : `up`, `up-full`, `init`, `generate-data`, `demo`, `replay`, `down`, `clean`, `governance`, `demo-governance`
   (plus `generate-history`, `load-history`, `simulator`, `simulator-stop`, `kafka-offsets`, `kafka-sample`, `check`, `smoke`,
-  `droit-oubli`, `verif-acces`, `verif-roles`, `verif-governance`).
+  `droit-oubli`, `verif-acces`, `verif-roles`, `verif-governance`, `demo-panne`, `demo-score`, `freeze-demo`, `unfreeze-demo`).
 - `.gitattributes` : `*.sh text eol=lf`.
 
 ## 9. Structure du dépôt
@@ -251,6 +251,7 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
 - [X]  Phase 8 : README, `make demo`, notes pour le rapport et les slides
 - [X]  Phase 9 : finalisation des livrables (captures, rapport PDF/Word, diapositives PDF/PPTX, oral, checklist)
 - [X]  Phase 10 : correction de la démo — prédiction visible en direct (`make demo-panne`, Top 10 Superset)
+- [X]  Phase 11 : Grafana corrigé (activité idle, capture complète) et mode soutenance (`make freeze-demo` / `unfreeze-demo`)
 
 ## 12. Règles de travail
 
@@ -694,6 +695,35 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
 - Limites : seuil non calibré (≈ 40 % de probabilité réelle) ; heures live à 720 relevés contre 6 dans l'historique ;
   une machine ne se réutilise pas dans l'heure de sa panne.
 - Guide : `docs/guides/phase-10.md`.
+
+### Phase 11 (terminée) : Grafana corrigé, mode soutenance (gel)
+
+- Tâches :
+
+  | Tâche | Branche | Fait par | Relu par | État |
+  | --- | --- | --- | --- | --- |
+  | Grafana : diagnostic et correction du tableau de bord temps réel | `phase-11-grafana-gel` | Haitam (avec assistant) — volet prévu : Chouaib IKTACHE | Chouaib IKTACHE (à faire) | fusionné |
+  | Mode soutenance : `make freeze-demo` / `unfreeze-demo` | `phase-11-grafana-gel` | Haitam SALAH-EDDINE (avec assistant) | Rim ZAKI (à faire) | fusionné |
+- Diagnostic Grafana : les 4 cibles Prometheus sont `up` et toutes les expressions renvoient des séries. Les vraies causes :
+  - panneau rouge : faux positif, les requêtes sans nouvelle donnée n'émettent que `onQueryIdle` (ignoré), et un lot
+    `silver_cdc` (recalcul du cube) dure de 2 à 3 min ;
+  - moitié basse vide : chargement paresseux de Grafana dans la capture ;
+  - fenêtre d'1 h trop large après un redémarrage.
+- Fait :
+  - métrique `predimaint_streaming_actif_ts` (micro-batch ou idle) ; panneau « dernière activité » orange > 4 min, rouge > 10 min ;
+  - fenêtre par défaut de 15 min ;
+  - `captures.mjs grafana` (fenêtre de 2 200 px, garde « 3 sources up depuis 5 min », refus si « No data ») ;
+  - `scripts/gel_demo.sh` (gel / degel / etat) : DAG en pause et alias MLflow `demo` lu par `scoring_demo.py` ; chargement du
+    modèle par numéro de version ; état du gel affiché par `make demo` ;
+  - `docs/demo_script.md`, `docs/checklist_finale.md` (« la veille : make freeze-demo, puis mesurer M-042, M-061, M-010 »),
+    rapport § 7.1 et § 7.2, README, notes, guide `docs/guides/phase-11.md`.
+- Vérifié :
+  - Grafana redémarré : tableau de bord provisionné à l'identique ;
+  - 5 min de surveillance : âge maximal de l'activité ≈ 175 s (vert) ;
+  - capture prise après plus de 15 min de fonctionnement : 22 panneaux avec données ;
+  - gel / dégel / regel testés ;
+  - plateforme gelée sur la v4 (seuil 0,955) : M-010 + 5,5 min, M-061 + 6,5 min, M-042 + 8,1 min (machine tombée 1 h avant).
+- État laissé : **plateforme gelée** (v4).
 
 ### Règle de travail modifiée (16/12/2026, validée par Haitam)
 

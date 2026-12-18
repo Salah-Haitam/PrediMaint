@@ -20,7 +20,8 @@ COMPOSE := docker compose --env-file .env --env-file docker/versions.env
         replay-rapport gold-cube verif-gold mlflow ml-features ml-train ml-score ml verif-ml \
         qualite airflow airflow-run airflow-status viz superset-dashboard superset-export grafana-dashboard metriques \
         droit-oubli verif-acces verif-roles verif-governance \
-        livrables-outils captures captures-governance schema rapport slides livrables demo-panne demo-score
+        livrables-outils captures captures-governance schema rapport slides livrables demo-panne demo-score \
+        freeze-demo unfreeze-demo
 
 # Lance un script PySpark ponctuel sur le cluster (ex. make spark-job JOB=tests/verif_bronze.py).
 # --no-deps : le cluster doit déjà tourner (make up) ; sans cette option, « compose run » peut
@@ -187,6 +188,12 @@ demo-panne: check-env ## Démo : panne progressive forcée sur M (M=M-042 TYPE=r
 
 demo-score: check-env ## Démo : scoring de l'heure en cours toutes les 30 s pendant 12 min (M= machine suivie)
 	$(call SPARK_SUBMIT,ml/scoring_demo.py --machine $(M) --duree-min 12)
+
+# Mode soutenance : DAG nocturne en pause + version du modèle figée (alias MLflow « demo ») pour le scoring de démo
+freeze-demo: check-env ## Soutenance : gèle la plateforme (DAG en pause, version du champion figée pour la démo)
+	bash scripts/gel_demo.sh gel
+unfreeze-demo: check-env ## Après la soutenance : retire le gel (alias « demo » supprimé, DAG réactivé)
+	bash scripts/gel_demo.sh degel
 
 verif-ml: check-env ## Test : anti-fuite des features, découpage temporel, champion, table predictions
 	$(call SPARK_SUBMIT,tests/verif_ml.py)
