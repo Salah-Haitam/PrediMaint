@@ -273,6 +273,7 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
    Le membre l'applique (`git apply`), le relit, le teste et le committe lui-même. La fiche de contribution indique alors
    **honnêtement qui a écrit quoi**.
 7. Ne jamais ajouter de Co-Authored-By ni de mention "Generated with Claude Code" dans les commits ou les pull requests.
+8. **Code gelé à v1.0. Toute modification avant la soutenance doit être une correction de bug bloquant, validée par le trinôme.**
 
 ## 13. Décisions
 
@@ -288,6 +289,7 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
 - GE dans `foreachBatch`, avec quarantaine.
 - MinIO : `spark_rw` est le seul sur bronze ; `bi_ro` a la lecture seule sur gold.
 - Compaction CDC réglée en mode démo (valeurs de production documentées).
+- **Code gelé à v1.0** (tag annoté `v1.0` sur `main`, release GitHub v1.0 avec le rapport et les diapositives en PDF).
 
 ### Décisions en attente
 
