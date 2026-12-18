@@ -13,7 +13,13 @@ PANNE, s'arrête le temps de la réparation, puis repart. Les durées sont
 raccourcies (minutes au lieu d'heures) pour être visibles pendant une démo.
 
 Les pannes live sont écrites dans /data/live/pannes_live.jsonl (même champs
-que pannes.parquet) pour une future intégration avec la base maintenance.
+que pannes.parquet) ; le service intervention-writer en fait des interventions.
+
+MODE DÉMONSTRATION (make demo-panne M=M-042) : demo_panne.py dépose une commande
+dans /tmp/commandes/ ; à chaque tick, le simulateur la lit et force une
+dégradation PROGRESSIVE sur la machine demandée (même signature que l'historique,
+mais sur quelques minutes au lieu de 24 à 72 h), puis la panne. Ce mode ne sert
+qu'à la soutenance : il n'existe pas dans les données d'entraînement.
 
 Responsable : Haitam SALAH-EDDINE
 """
@@ -30,6 +36,7 @@ from pathlib import Path
 import numpy as np
 from confluent_kafka import Producer
 
+import demo_panne
 import metriques
 import modele
 
@@ -49,6 +56,7 @@ def lire_arguments() -> argparse.Namespace:
     p.add_argument("--duree-arret-s", type=float, default=120.0, help="durée de la réparation")
     p.add_argument("--taux-anomalies", type=float, default=0.002)
     p.add_argument("--sortie-pannes", default="/data/live/pannes_live.jsonl")
+    p.add_argument("--commandes", default=demo_panne.DOSSIER, help="dossier des commandes de démonstration")
     return p.parse_args()
 
 
@@ -61,6 +69,7 @@ class Etat:
     fin_degradation: float = 0.0
     fin_arret: float = 0.0
     nb_pannes: int = 0
+    demo: bool = False             # dégradation forcée par une commande de démonstration
 
 
 def construire_message(machine: modele.Machine, etat: Etat, maintenant: float,
@@ -140,6 +149,16 @@ def main() -> None:
 
     while not arret_demande:
         maintenant = time.time()
+        # --- Mode démonstration : dégradation forcée demandée par make demo-panne ---
+        for cmd in demo_panne.lire_commandes(Path(a.commandes)):
+            e = etats.get(cmd["machine_id"])
+            if e is None:
+                print(f"[DÉMO] machine inconnue : {cmd['machine_id']}", flush=True)
+                continue
+            e.phase, e.type_panne, e.demo = "degradation", cmd["type_panne"], True
+            e.debut_degradation, e.fin_degradation = maintenant, maintenant + cmd["duree_s"]
+            print(f"[DÉMO] {cmd['machine_id']} : dégradation forcée « {cmd['type_panne']} » sur "
+                  f"{cmd['duree_s']:.0f} s, puis panne", flush=True)
         for machine in machines:
             e = etats[machine.machine_id]
 
@@ -167,9 +186,9 @@ def main() -> None:
                 }
                 with fichier_pannes.open("a", encoding="utf-8") as f:
                     f.write(json.dumps(panne) + "\n")
-                print(f"[PANNE] {json.dumps(panne)}", flush=True)
+                print(f"[PANNE]{' (démo)' if e.demo else ''} {json.dumps(panne)}", flush=True)
                 metriques.ajouter("predimaint_pannes_total", site=machine.site, type_panne=e.type_panne)
-                e.phase, e.fin_arret = "arret", maintenant + a.duree_arret_s
+                e.phase, e.fin_arret, e.demo = "arret", maintenant + a.duree_arret_s, False
                 continue
 
             # --- Envoi du relevé ---

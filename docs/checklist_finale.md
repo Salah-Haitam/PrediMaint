@@ -94,6 +94,8 @@ But : prouver que le dépôt fonctionne **en suivant seulement le README**, sans
 
 - [ ] Répétition complète **à trois**, chronométrée : 15 min de présentation (qui présente quoi : commentaires de
       `docs/soutenance.md`) puis la démonstration de `docs/demo_script.md`
+- [ ] Répéter la panne de démonstration : `make demo-panne M=M-042` lancée à 0:30, alerte visible dans Superset avant 8:30
+  (5 à 7 min mesurées) ; noter le délai obtenu sur le PC de la soutenance
 - [ ] Répéter les transitions entre orateurs et les questions de `docs/questions_jury.md`
 - [ ] Enregistrer la **vidéo de secours** de la démonstration (ingestion → Bronze/Silver/Gold → Superset → Grafana →
       MLflow → OpenMetadata). Les captures de `docs/captures/` servent aussi de plan B

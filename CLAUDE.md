@@ -250,6 +250,7 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
 - [X]  Phase 7 : gouvernance (OpenMetadata), RGPD, sécurité
 - [X]  Phase 8 : README, `make demo`, notes pour le rapport et les slides
 - [X]  Phase 9 : finalisation des livrables (captures, rapport PDF/Word, diapositives PDF/PPTX, oral, checklist)
+- [X]  Phase 10 : correction de la démo — prédiction visible en direct (`make demo-panne`, Top 10 Superset)
 
 ## 12. Règles de travail
 
@@ -666,6 +667,33 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
 - Reste à faire par le trinôme : `docs/checklist_finale.md` (relectures GitHub, sections personnelles de la fiche de
   contribution, test d'installation sur un autre PC, répétition, vidéo de secours, accès du professeur).
 - Guide : `docs/guides/phase-9.md`.
+
+### Phase 10 (terminée) : prédiction visible en direct
+
+- Tâches :
+
+  | Tâche | Branche | Fait par | Relu par | État |
+  | --- | --- | --- | --- | --- |
+  | Panne de démonstration + scoring de démonstration + Top 10 Superset | `phase-10-demo-panne` | Haitam SALAH-EDDINE (avec assistant) | Chouaib IKTACHE (à faire) | fusionné |
+- Fait :
+
+  - `data_generator/demo_panne.py` + lecture des commandes dans `simulateur_iot.py` (dégradation forcée, même signature,
+    accélérée : 600 s par défaut) ; `spark_jobs/ml/scoring_demo.py` (toutes les 30 s, heure en cours estimée sur 3 min de Silver,
+    mêmes features, champion et seuil, MERGE dans `gold/predictions`) ; `scoring.py` découpé (`champion`, `predire`, `ecrire`),
+    `features.mesures_par_heure` ; cibles `demo-panne` (`M`, `TYPE`, `DUREE`) et `demo-score` ;
+  - Superset : « Top 10 des machines par risque » (seuil en ligne), cache de 30 s sur les prédictions, rafraîchissement 60 s,
+    12 graphiques ; ZIP réexporté ;
+  - `docs/demo_script.md` (lancement à 3:00, alerte à 8:30, plan B), rapport § 7.1 (seuil 0,96 et poids de classes, mode démo),
+    `docs/questions_jury.md` (Q19 seuil, Q31 panne de démo), notes, guide `docs/guides/phase-10.md`, README, checklist ;
+    captures Superset (alerte visible), MLflow (champion v4), Airflow et Spark refaites ; rapport et diapositives régénérés.
+- Décisions : mode **de démonstration** seulement (le scoring normal reste nocturne) ; M-042 + roulement par défaut (sonde :
+  probabilité qui sature vers 0,97, sensibilité variable selon les machines) ; fenêtre de 3 min, cycle de 30 s.
+- Vérifié : alerte écrite dans Gold **4,8 min** (puis 4,7) après la commande sur M-042 avec le champion v3 (seuil 0,956), et
+  **6,5 min** sur M-061 avec le champion v4 (seuil 0,955, promu par l'exécution nocturne du 18/12), avant la panne à 10 min ;
+  visible dans Superset ≤ 8 min (commande lancée à 0:30 dans le script de démo) ; mise en page intacte après redémarrage de Superset (réimport du ZIP).
+- Limites : seuil non calibré (≈ 40 % de probabilité réelle) ; heures live à 720 relevés contre 6 dans l'historique ;
+  une machine ne se réutilise pas dans l'heure de sa panne.
+- Guide : `docs/guides/phase-10.md`.
 
 ### Règle de travail modifiée (16/12/2026, validée par Haitam)
 

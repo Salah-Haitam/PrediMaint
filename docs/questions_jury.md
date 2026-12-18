@@ -1,4 +1,4 @@
-# Préparation de l'oral : 30 questions probables du jury
+# Préparation de l'oral : 31 questions probables du jury
 
 Chaque question a une réponse courte, à dire avec ses propres mots, et le membre **le mieux placé** pour répondre selon la
 répartition prévue des rôles :
@@ -101,11 +101,16 @@ Seulement 3 % des lignes sont positives. Un modèle qui répond toujours « pas 
 
 **18. Quels modèles avez-vous comparés, et lequel gagne ?** — *Chouaib*
 Une règle de référence (un seul z-score), une régression logistique et des Gradient-Boosted Trees. Sur le test, le GBT obtient
-F1 0,777 et AUC 0,929, contre 0,607 et 0,838 pour la référence. Le champion actuel (version 3) obtient F1 0,779 et AUC 0,930.
+F1 0,777 et AUC 0,929, contre 0,607 et 0,838 pour la référence. Le champion actuel (version 4, réentraînée par le DAG du 18/12) obtient F1 0,775 et AUC 0,930.
 
-**19. Comment choisissez-vous le seuil de décision ?** — *Chouaib*
-Sur la période de validation, au F1 maximal. Le seuil du GBT est élevé (≈ 0,96) parce que les poids de classe gonflent les
-probabilités : seul le classement compte. Il est stocké en tag de la version du modèle.
+**19. Pourquoi le seuil d'alerte est-il à 0,96 ? N'est-ce pas trop haut ?** — *Chouaib*
+Le seuil est celui qui maximise le F1 sur la période de validation (jamais sur le test). Il est stocké en tag de la version
+du modèle, et le scoring l'utilise tel quel. Il paraît haut parce que le score du modèle n'est pas une probabilité calibrée.
+Pour apprendre malgré 3 % de positifs, on a gardé 30 % des négatifs et donné un poids de 9,4 aux positifs. Le modèle voit donc
+un monde où les pannes sont environ 31 fois plus fréquentes, et ses scores sont poussés vers 1. Un score de 0,96 correspond à une
+cote de 22 contre 1, soit environ 0,7 contre 1 une fois divisée par 31 : une probabilité réelle d'environ 40 %. Seul le classement
+des machines compte. Pour afficher de vraies probabilités, il faudrait calibrer le modèle (régression isotonique ou de Platt sur la
+validation) ; c'est une piste d'amélioration.
 
 **20. Vos scores ne sont-ils pas trop beaux pour être vrais ?** — *Chouaib*
 Les données sont synthétiques : le modèle retrouve des signatures que nous avons nous-mêmes programmées. Nous mesurons donc la
@@ -166,3 +171,12 @@ Il faudrait au moins trois brokers Kafka et Spark sur un cluster (par exemple Ku
 infinie sur disque. Les secrets iraient dans un coffre (Vault) plutôt que dans `.env`, et il faudrait TLS et une authentification sur
 tous les services. Pour Gold, un cube mis à jour par MERGE plutôt que réécrit. Enfin, de vraies données, avec un suivi de la dérive
 du modèle.
+
+**31. La panne de la démonstration est-elle truquée ?** — *Chouaib (avec Haitam pour le simulateur)*
+C'est un mode de démonstration, et nous le présentons comme tel. `make demo-panne M=M-042` demande au simulateur une dégradation
+« roulement » sur 10 minutes au lieu de 24 à 72 heures. La signature est la même que dans l'historique (vibration qui monte de
+façon quadratique, température qui suit), puis la panne arrive. En revanche, le modèle, son seuil et le calcul des features ne
+changent pas. Une seule chose est adaptée : l'heure en cours est estimée sur les 3 dernières minutes de relevés, au lieu
+d'attendre la fin de l'heure. Sans cela, l'alerte n'apparaîtrait qu'une à deux heures plus tard. Le scoring nocturne réécrit
+ensuite cette heure avec l'agrégat horaire complet. La sensibilité dépend de la machine : M-042 dépasse le seuil dès une
+dégradation modérée, d'autres machines plus tard.

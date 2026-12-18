@@ -62,6 +62,39 @@ def charger_champion(spark, numero: str) -> PipelineModel:
     return PipelineModel.load(dest)
 
 
+def predire(spark, modele: PipelineModel, lignes, version, seuil: float):
+    """Probabilité de panne < 24 h et alerte (≥ seuil du champion) pour des lignes de features."""
+    preds = (modele.transform(lignes)
+             .withColumn("probabilite_panne_24h", F.round(vector_to_array("probability")[1], 4))
+             .select("machine_id", "heure", "site", "type_machine", "probabilite_panne_24h")
+             .withColumn("alerte", F.when(F.col("probabilite_panne_24h") >= seuil, "oui").otherwise("non"))
+             .withColumn("seuil", F.lit(round(seuil, 4)))
+             .withColumn("modele_version", F.lit(int(version.version)))
+             .withColumn("modele_algorithme", F.lit(version.tags.get("algorithme", "")))
+             .withColumn("logic_version", F.lit(config.logic_version()))
+             .withColumn("score_ts", F.current_timestamp()))
+    lignes_machines = spark.read.format("delta").load(config.table_gold("dim_machine")).select("machine_id", "ligne")
+    return preds.join(lignes_machines, "machine_id", "left")
+
+
+def ecrire(spark, preds) -> str:
+    """MERGE dans gold/predictions sur (machine, heure, version du modèle) : pas de doublon."""
+    chemin = config.table_gold(TABLE)
+    if not DeltaTable.isDeltaTable(spark, chemin):
+        preds.limit(0).write.format("delta").save(chemin)
+    (DeltaTable.forPath(spark, chemin).alias("t")
+     .merge(preds.alias("s"), "t.machine_id = s.machine_id AND t.heure = s.heure "
+                              "AND t.modele_version = s.modele_version")
+     .whenMatchedUpdateAll().whenNotMatchedInsertAll().execute())
+    return chemin
+
+
+def champion(client: MlflowClient):
+    """Version « champion » du Model Registry et son seuil de décision (tag)."""
+    version = client.get_model_version_by_alias(NOM_MODELE, "champion")
+    return version, float(version.tags["seuil"])
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--jours", type=int, default=7, help="nombre de jours récents à scorer par machine")
@@ -70,8 +103,7 @@ def main() -> None:
     spark = config.session("ml-scoring")
     preparer_mlflow_spark(spark)
     client = MlflowClient()
-    version = client.get_model_version_by_alias(NOM_MODELE, "champion")
-    seuil = float(version.tags["seuil"])
+    version, seuil = champion(client)
     modele = charger_champion(spark, version.version)
 
     feats = features.colonnes_features()
@@ -83,26 +115,7 @@ def main() -> None:
                       & (F.col("en_arret") == 0))
               .drop("derniere_heure"))
 
-    preds = (modele.transform(recent)
-             .withColumn("probabilite_panne_24h", F.round(vector_to_array("probability")[1], 4))
-             .select("machine_id", "heure", "site", "type_machine", "probabilite_panne_24h")
-             .withColumn("alerte", F.when(F.col("probabilite_panne_24h") >= seuil, "oui").otherwise("non"))
-             .withColumn("seuil", F.lit(round(seuil, 4)))
-             .withColumn("modele_version", F.lit(int(version.version)))
-             .withColumn("modele_algorithme", F.lit(version.tags.get("algorithme", "")))
-             .withColumn("logic_version", F.lit(config.logic_version()))
-             .withColumn("score_ts", F.current_timestamp()))
-    lignes = spark.read.format("delta").load(config.table_gold("dim_machine")).select("machine_id", "ligne")
-    preds = preds.join(lignes, "machine_id", "left")
-
-    chemin = config.table_gold(TABLE)
-    if not DeltaTable.isDeltaTable(spark, chemin):
-        preds.limit(0).write.format("delta").save(chemin)
-    (DeltaTable.forPath(spark, chemin).alias("t")
-     .merge(preds.alias("s"), "t.machine_id = s.machine_id AND t.heure = s.heure "
-                              "AND t.modele_version = s.modele_version")
-     .whenMatchedUpdateAll().whenNotMatchedInsertAll().execute())
-
+    chemin = ecrire(spark, predire(spark, modele, recent, version, seuil))
     resume = (spark.read.format("delta").load(chemin)
               .filter(F.col("modele_version") == int(version.version)))
     n, alertes = resume.agg(F.count("*"), F.sum(F.when(F.col("alerte") == "oui", 1).otherwise(0))).first()

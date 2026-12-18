@@ -151,7 +151,7 @@ Kafka KRaft → **une** application Spark (6 requêtes) → Delta Lake sur MinIO
 
 ![cadre w:540](captures/airflow_dag_graphe.png) ![cadre w:540](captures/mlflow_registre_champion.png)
 
-Airflow : dernière exécution, 7 tâches en succès · MLflow : version 3 = alias `champion`, seuil et métriques en tags
+Airflow : dernière exécution, 7 tâches en succès · MLflow : version 4 = alias `champion`, seuil et métriques en tags
 
 <!-- Présente : Haitam. Montrer l'enchaînement des tâches puis l'alias champion utilisé par le scoring. -->
 
@@ -163,7 +163,7 @@ Airflow : dernière exécution, 7 tâches en succès · MLflow : version 3 = ali
 
 ![bg right:42% fit](captures/superset_dashboard_analyste.png)
 
-- **Superset** (métier) : 11 graphiques, machines à risque demain ; lit Gold via **DuckDB** avec un compte **lecture seule sur `gold`** ; tableau de bord versionné et réimporté automatiquement
+- **Superset** (métier) : 12 graphiques, dont le **Top 10 des machines par risque** avec le seuil ; alerte en direct avec `make demo-panne` (5 à 7 min) ; lit Gold via **DuckDB** avec un compte **lecture seule sur `gold`** ; tableau de bord versionné et réimporté automatiquement
 - **Grafana** (technique) : débit Kafka, **lag du streaming** (listener Spark), valeurs capteurs en direct
 - Deux publics, deux échelles de temps
 
