@@ -857,3 +857,66 @@ reste exploitable. C'est expliqué dans le rapport (§ 7.1).
 
 - Les captures montrent l'état du 17/12/2026 ; il faut les refaire si les données ou les tableaux de bord changent.
 - Les numéros de page de `docs/rapport/conformite_cdc.md` sont à mettre à jour après chaque reconstruction du rapport.
+
+## Phase 10 : prédiction visible en direct (panne de démonstration)
+
+### Problème
+
+- Le pipeline de prédiction est horaire et nocturne. Une heure live n'entre dans `gold/mesures_horaires` qu'après la fermeture de
+  sa fenêtre (1 h) et le watermark (10 min). Les features et le scoring tournent ensuite la nuit (DAG Airflow).
+- Une alerte n'est donc jamais visible pendant une démo de 12 min. De plus, le compteur « Machines en alerte » restait à 0 :
+  la probabilité la plus haute (≈ 0,63) était sous le seuil du champion (0,956).
+
+### Choix
+
+- **`make demo-panne M=M-042`** (`data_generator/demo_panne.py`) dépose une commande JSON dans le conteneur du simulateur, qui
+  la lit à chaque tick. La machine passe en phase `degradation`, avec le même type de panne et la même signature qu'une panne
+  naturelle, mais sur `DUREE` secondes (600 par défaut) au lieu de 24 à 72 h. Puis elle tombe en panne : arrêt, intervention
+  dans Postgres, CDC.
+- **`spark_jobs/ml/scoring_demo.py`** fait un scoring de démonstration toutes les 30 s :
+  - heures passées lues dans `gold/mesures_horaires` (200 dernières heures par machine) ;
+  - heure en cours estimée sur les 3 dernières minutes de relevés live de Silver ;
+  - mêmes features (`features.construire(mesures=…)`), même modèle champion, même seuil ;
+  - MERGE dans `gold/predictions` sur la même clé que le scoring nocturne, qui réécrit l'heure ensuite avec l'agrégat complet.
+- `scoring.py` est découpé en fonctions réutilisables (`champion`, `predire`, `ecrire`), donc pas de logique dupliquée.
+  `features.mesures_par_heure` est extraite de `construire`.
+- Superset :
+  - graphique « Top 10 des machines par risque » (barres, avec le seuil en ligne) ;
+  - cache de 30 s sur les jeux de prédictions ;
+  - rafraîchissement automatique toutes les 60 s ;
+  - 12 graphiques au total.
+
+### Mise au point (mesures)
+
+| Essai | Réglages | Résultat |
+|---|---|---|
+| 1 | M-042, 600 s, fenêtre 10 min, cycle 60 s | alerte à + 9,7 min (0,971), juste avant la panne : trop tard |
+| 2 | M-025, 480 s, fenêtre 3 min, cycle 30 s | alerte à + 7,4 min (0,958 contre 0,956), 36 s avant la panne : trop juste |
+| Sonde hors ligne | dégradation figée à r, 6 machines | roulement ≥ 0,953 dès r = 0,5 ; M-042 0,987 à r = 0,3, M-025 0,948 ; surchauffe plus faible |
+| **3 (retenu)** | **M-042, roulement, 600 s, fenêtre 3 min, cycle 30 s** | **alerte à + 4,8 min (0,971), 5 min avant la panne** |
+| 4 (contrôle, après redémarrage de Docker) | mêmes réglages | alerte à + 4,7 min (0,964) ; capture Superset prise ≈ 1,5 min après : compteur à 1 |
+| 5 (nouveau champion v4, seuil 0,955) | M-061 (M-042 déjà tombée dans l'heure), mêmes réglages | alerte à + 6,5 min (0,961), 3,5 min avant la panne ; capture prise ≈ 1 min après : 2 alertes (M-061 et M-056, dégradation naturelle) |
+
+- Une fenêtre courte (3 min) suit la dégradation récente au lieu de la diluer dans des relevés encore normaux.
+- Un premier cycle prend ≈ 40 s (démarrage de Spark), les suivants 16 à 25 s.
+- Délai total jusqu'à Superset : alerte (4,7 à 6,5 min selon la machine et le champion), plus au plus 30 s de cache et 60 s de
+  rafraîchissement, soit **≤ 8 min**. La commande est donc lancée à 0:30 dans le script de démo, pour l'étape 8:30.
+- L'exécution nocturne du 18/12 (lancée au redémarrage de Docker) a promu un champion v4 (seuil 0,955, F1 test 0,775) pendant
+  la mise au point : le délai dépend du modèle, d'où la consigne de refaire la mesure la veille.
+
+### Pourquoi le seuil est à 0,96
+
+- Le seuil est le F1 maximal sur la validation.
+- L'entraînement garde 30 % des négatifs et pondère les positifs à 9,37. La cote apparente est multipliée par ≈ 9,37 / 0,3 ≈ 31.
+  Un score de 0,956 (cote 21,7) vaut donc ≈ 0,41 en probabilité réelle, et un score de 0,63 vaut ≈ 5 %.
+- Les scores ne sont pas calibrés, mais l'ordre (AUC) et le seuil sont cohérents entre eux.
+- Une calibration isotone ou de Platt sur la validation est une amélioration possible.
+
+### Limites
+
+- Mode de démonstration seulement : la dégradation est accélérée environ 150 fois.
+- Les heures live comptent 720 relevés contre 6 pour l'historique. C'est sans effet pour le GBT, dont les coupures traitent les
+  deux cas comme des heures complètes, mais il faudrait le normaliser pour un autre modèle.
+- La sensibilité dépend de la machine et du type de panne. M-042 + roulement est testée ; M-061 et M-010 servent de secours.
+- L'heure de la panne est exclue du scoring (`en_arret`) : on ne réutilise pas une machine dans la même heure d'horloge.
+- Les dégradations naturelles du simulateur apparaissent aussi dans le Top 10 (ex. M-088 à 0,87), ce qui est le comportement attendu.

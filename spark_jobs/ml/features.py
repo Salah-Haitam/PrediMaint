@@ -45,21 +45,33 @@ def colonnes_features() -> list[str]:
     return cols
 
 
-def construire(spark: SparkSession, jusqu_a: str | None = None) -> DataFrame:
-    """jusqu_a : ne garder que les mesures jusqu'à cette heure (sert au test anti-fuite :
-    les features d'une heure ne doivent pas changer quand on retire les données futures)."""
-    v = config.logic_version()
+def mesures_par_heure(spark: SparkSession, jusqu_a: str | None = None, depuis=None) -> DataFrame:
+    """Une ligne par (machine, heure) depuis gold/mesures_horaires, version de logique courante.
+    jusqu_a : ne garder que les mesures jusqu'à cette heure (sert au test anti-fuite :
+    les features d'une heure ne doivent pas changer quand on retire les données futures).
+    depuis : expression Spark, ne garder que les heures postérieures (scoring de démonstration)."""
     mesures = spark.read.format("delta").load(config.table_gold("mesures_horaires"))
     if jusqu_a:
         mesures = mesures.filter(F.col("heure") <= F.lit(jusqu_a).cast("timestamp"))
-    mesures = (mesures
-               .filter(F.col("logic_version") == v)
-               # Une heure peut exister côté historique ET live (jamais en pratique) : on agrège
-               .groupBy("machine_id", "heure")
-               .agg(F.sum("nb_releves").alias("nb_releves"),
-                    *[F.avg(f"{c}_moyenne").alias(f"{c}_moy") for c in CAPTEURS],
-                    *[F.avg(f"{c}_ecart_type").alias(f"{c}_ecart_type") for c in CAPTEURS],
-                    F.max("source").alias("source")))
+    if depuis is not None:
+        mesures = mesures.filter(F.col("heure") >= depuis)
+    return (mesures
+            .filter(F.col("logic_version") == config.logic_version())
+            # Une heure peut exister côté historique ET live (jamais en pratique) : on agrège
+            .groupBy("machine_id", "heure")
+            .agg(F.sum("nb_releves").alias("nb_releves"),
+                 *[F.avg(f"{c}_moyenne").alias(f"{c}_moy") for c in CAPTEURS],
+                 *[F.avg(f"{c}_ecart_type").alias(f"{c}_ecart_type") for c in CAPTEURS],
+                 F.max("source").alias("source")))
+
+
+def construire(spark: SparkSession, jusqu_a: str | None = None, mesures: DataFrame | None = None) -> DataFrame:
+    """Features de chaque (machine, heure). mesures : lignes horaires déjà préparées (colonnes de
+    mesures_par_heure) ; par défaut, tout gold/mesures_horaires. Le scoring de démonstration
+    (scoring_demo.py) passe ici les dernières heures + l'heure en cours : MÊME logique de features."""
+    v = config.logic_version()
+    if mesures is None:
+        mesures = mesures_par_heure(spark, jusqu_a)
 
     ordre = Window.partitionBy("machine_id").orderBy("heure")
     df = mesures

@@ -20,7 +20,7 @@ COMPOSE := docker compose --env-file .env --env-file docker/versions.env
         replay-rapport gold-cube verif-gold mlflow ml-features ml-train ml-score ml verif-ml \
         qualite airflow airflow-run airflow-status viz superset-dashboard superset-export grafana-dashboard metriques \
         droit-oubli verif-acces verif-roles verif-governance \
-        livrables-outils captures captures-governance schema rapport slides livrables
+        livrables-outils captures captures-governance schema rapport slides livrables demo-panne demo-score
 
 # Lance un script PySpark ponctuel sur le cluster (ex. make spark-job JOB=tests/verif_bronze.py).
 # --no-deps : le cluster doit déjà tourner (make up) ; sans cette option, « compose run » peut
@@ -172,6 +172,21 @@ ml-score: check-env ## Score les 7 derniers jours avec le champion -> gold/predi
 	$(call SPARK_SUBMIT,ml/scoring.py)
 
 ml: ml-features ml-train ml-score ## Chaîne ML complète (features, entraînement, scoring)
+
+# --- MODE DÉMONSTRATION : prédiction visible en direct (soutenance) ----------------------------
+# demo-panne : le simulateur dégrade progressivement la machine M (signature réaliste, accélérée :
+# DUREE secondes au lieu de 24 à 72 h, puis panne) ; le scoring de démonstration tourne ensuite
+# toutes les minutes et s'arrête dès que la machine est en alerte dans gold/predictions.
+M ?= M-042
+TYPE ?= roulement
+DUREE ?= 600
+demo-panne: check-env ## Démo : panne progressive forcée sur M (M=M-042 TYPE=roulement DUREE=600), puis scoring jusqu'à l'alerte
+	$(eval DEPUIS := $(shell date +%s))
+	$(COMPOSE) exec -T iot-simulator python demo_panne.py $(M) --type $(TYPE) --duree-s $(DUREE)
+	$(call SPARK_SUBMIT,ml/scoring_demo.py --machine $(M) --depuis $(DEPUIS) --duree-min 12 --arret-sur-alerte)
+
+demo-score: check-env ## Démo : scoring de l'heure en cours toutes les 30 s pendant 12 min (M= machine suivie)
+	$(call SPARK_SUBMIT,ml/scoring_demo.py --machine $(M) --duree-min 12)
 
 verif-ml: check-env ## Test : anti-fuite des features, découpage temporel, champion, table predictions
 	$(call SPARK_SUBMIT,tests/verif_ml.py)

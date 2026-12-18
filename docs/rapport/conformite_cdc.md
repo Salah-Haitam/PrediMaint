@@ -17,10 +17,10 @@ Légende : ✅ couvert et vérifié · ⚠️ couvert avec une limite assumée (
 | Au moins un modèle Spark MLlib, avec feature engineering | § 5.1 à 5.3 (p. 10–11) | `spark_jobs/ml/` | ✅ | 2 modèles MLlib + une règle de référence |
 | Toute la chaîne dans un DAG Airflow, avec suivi MLflow | § 5.4 (p. 11), § 6 (p. 12) | `airflow/dags/predimaint_pipeline.py` | ✅ | Captures : Airflow (p. 12), MLflow (p. 11) |
 | Dashboard métier (Superset ou équivalent) | § 7.1 (p. 13) | `superset/` (export ZIP) | ✅ | Capture avec le rôle Analyste |
-| Monitoring temps réel (Grafana) | § 7.2 (p. 14) | `monitoring/` | ✅ | Capture : débit Kafka, lag, capteurs |
+| Monitoring temps réel (Grafana) | § 7.2 (p. 15) | `monitoring/` | ✅ | Capture : débit Kafka, lag, capteurs |
 | Catalogue de métadonnées | § 8.5 (p. 17) | `governance/demo_openmetadata.py` | ✅ | OpenMetadata, connecteur Delta Lake natif ; captures tags et lignage |
 | Sécurité | § 8.4 (p. 17) | `scripts/verif_acces_minio.sh`, `superset/roles.py` | ✅ | MinIO 18/18, rôle Analyste 6/6 |
-| Conformité RGPD | § 8.1 à 8.3 (p. 15–16) | `governance/registre_rgpd.md`, `governance/droit_oubli.py` | ✅ | Registre, pseudonymisation, droit à l'oubli de bout en bout |
+| Conformité RGPD | § 8.1 à 8.3 (p. 16) | `governance/registre_rgpd.md`, `governance/droit_oubli.py` | ✅ | Registre, pseudonymisation, droit à l'oubli de bout en bout |
 
 ## 2. Trinôme et sujet (§ 2)
 
@@ -58,7 +58,7 @@ Légende : ✅ couvert et vérifié · ⚠️ couvert avec une limite assumée (
 | … architecture et justification | § 2 (p. 5–7) | ✅ | |
 | … choix techniques | § 3, 4, 6, 7 (p. 7–14) | ✅ | |
 | … résultats ML | § 5.3 (p. 11) | ✅ | AUC, F1, précision, rappel ; matrice de confusion dans MLflow |
-| … gouvernance et RGPD | § 8 (p. 15–17) | ✅ | |
+| … gouvernance et RGPD | § 8 (p. 16–17) | ✅ | |
 | … limites | § 2.4 (p. 7), § 10 (p. 19) | ✅ | |
 | Support de soutenance (10 à 15 diapositives) | `docs/soutenance.pdf`, `docs/soutenance.pptx` (source `docs/soutenance.md`) | ✅ | 14 diapositives |
 | Démonstration en direct, de l'ingestion au dashboard | `make demo` (`scripts/demo.sh`), `docs/demo_script.md` | ✅ | Captures de secours dans `docs/captures/` ; vidéo de secours à enregistrer (voir `docs/checklist_finale.md`) |

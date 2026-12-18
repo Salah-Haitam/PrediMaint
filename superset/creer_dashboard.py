@@ -11,7 +11,9 @@ Contenu :
     l'environnement (superset_config.py), donc JAMAIS stockés dans Superset ni dans l'export ;
   - jeux de données virtuels (SQL) sur les tables Delta de Gold, filtrés sur la DERNIÈRE
     logic_version (un rejeu Kappa est donc pris en compte sans rien modifier) ;
-  - graphiques : KPI globaux, pannes par site / ligne / type / mois, machines à risque.
+  - graphiques : KPI globaux, pannes par site / ligne / type / mois, machines à risque,
+    top 10 des machines par risque avec le seuil d'alerte (démo de la panne en direct) ;
+  - rafraîchissement automatique toutes les 60 s, cache de 30 s sur les prédictions.
 
 Responsable : Haitam SALAH-EDDINE (avec assistant) — tâche prévue pour Rim ZAKI.
 """
@@ -50,6 +52,15 @@ JEUX = {
         f"WHERE modele_version = (SELECT max(modele_version) FROM {gold('predictions')}) "
         f"QUALIFY row_number() OVER (PARTITION BY machine_id ORDER BY heure DESC) = 1"),
 }
+# Top 10 des machines par risque : libellé préfixé par le rang (« 01. M-042 ») pour que l'axe des
+# abscisses reste trié par risque décroissant ; le seuil vient de la table (seuil du modèle champion)
+JEUX["risque_top10"] = (
+    "SELECT lpad(CAST(rang AS VARCHAR), 2, '0') || '. ' || machine_id AS machine, machine_id, site, "
+    "probabilite_panne_24h, seuil, alerte, heure "
+    f"FROM (SELECT *, row_number() OVER (ORDER BY probabilite_panne_24h DESC, machine_id) AS rang "
+    f"FROM ({JEUX['predictions_recentes']})) WHERE rang <= 10")
+# Jeux de données des prédictions : cache court (30 s), pour voir une alerte pendant la démonstration
+CACHE_COURT = {"predictions_recentes": 30, "risque_top10": 30}
 
 
 def metrique(sql: str, label: str) -> dict:
@@ -104,6 +115,8 @@ def main() -> None:
         jeux[nom] = api.appel("POST", "dataset/", json={
             "database": id_base, "table_name": nom, "sql": sql, "schema": "main"})["id"]
         api.appel("PUT", f"dataset/{jeux[nom]}/refresh")
+        if nom in CACHE_COURT:
+            api.appel("PUT", f"dataset/{jeux[nom]}", json={"cache_timeout": CACHE_COURT[nom]})
         print(f"jeu de données {nom} : id {jeux[nom]}")
 
     # 4. Graphiques
@@ -143,6 +156,18 @@ def main() -> None:
                           x_axis="mois", groupby=["site"], metrics=[metrique("SUM(nb_pannes)", "Pannes")],
                           stack="Stack", show_legend=True, rich_tooltip=True, row_limit=10000,
                           x_axis_sort_asc=True),
+        # Barres = probabilité actuelle (dernière heure scorée), ligne = seuil d'alerte du champion
+        "top10": graphique("Top 10 des machines par risque (probabilité de panne < 24 h et seuil d'alerte)",
+                           "mixed_timeseries", "risque_top10",
+                           x_axis="machine", time_grain_sqla=None,
+                           metrics=[metrique("MAX(probabilite_panne_24h)", "Probabilité de panne < 24 h")],
+                           metrics_b=[metrique("MAX(seuil)", "Seuil d'alerte (modèle champion)")],
+                           groupby=[], groupby_b=[], adhoc_filters_b=[], row_limit=10, row_limit_b=10,
+                           seriesType="bar", seriesTypeB="line", showValue=True, showValueB=False,
+                           markerEnabledB=True, show_legend=True, legendOrientation="top",
+                           y_axis_format=".0%", y_axis_bounds=[0, 1], yAxisIndex=0, yAxisIndexB=0,
+                           x_axis_title="", xAxisLabelRotation=45, truncateYAxis=True, rich_tooltip=True,
+                           color_scheme="supersetColors"),
         "risque": graphique("Machines à risque (dernière prédiction)", "table", "predictions_recentes",
                             query_mode="raw",
                             all_columns=["machine_id", "site", "ligne", "type_machine", "probabilite_panne_24h",
@@ -156,9 +181,10 @@ def main() -> None:
 
     # 5. Mise en page : lignes de graphiques (largeur totale 12)
     lignes = [[("pannes", 2), ("mttr", 2), ("mtbf", 3), ("dispo", 2), ("alertes", 3)],
+              [("top10", 6), ("risque", 6)],
               [("site", 6), ("ligne", 6)],
               [("mois", 8), ("type", 4)],
-              [("risque", 6), ("machines", 6)]]
+              [("machines", 12)]]
     # uuid + nom de chaque graphique : à l'import du ZIP (démarrage de Superset), les graphiques sont
     # rattachés à la mise en page PAR UUID ; sans uuid, Superset les croit absents et les ajoute tous
     # dans une ligne supplémentaire (graphiques en double, sans titre dans la grille).
@@ -183,7 +209,7 @@ def main() -> None:
     tableau = api.appel("POST", "dashboard/", json={
         "dashboard_title": TITRE, "slug": SLUG, "published": True,
         "position_json": json.dumps(pos),
-        "json_metadata": json.dumps({"refresh_frequency": 300, "color_scheme": "supersetColors"})})["id"]
+        "json_metadata": json.dumps({"refresh_frequency": 60, "color_scheme": "supersetColors"})})["id"]
     for c in g.values():
         api.appel("PUT", f"chart/{c}", json={"dashboards": [tableau]})
     print(f"tableau de bord « {TITRE} » : id {tableau}, {len(g)} graphiques -> {URL}/superset/dashboard/{SLUG}/")

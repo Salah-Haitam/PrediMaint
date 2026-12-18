@@ -359,7 +359,7 @@ L'exactitude (*accuracy*) n'est pas un critère : un modèle qui répond toujour
 | Régression logistique (MLlib) | 0,926 | 0,785 | 0,764 | 0,817 | 0,717 |
 | **Gradient-Boosted Trees (MLlib, champion)** | **0,929** | 0,778 | **0,777** | 0,807 | 0,748 |
 
-Après réentraînement par Airflow, le champion actuel (version 3) obtient sur le test un F1 de 0,779 et une AUC de 0,930.
+Après réentraînement par Airflow, le champion actuel (version 4, promue par l'exécution nocturne du 18/12) obtient sur le test un F1 de 0,775 et une AUC de 0,930.
 
 - Les deux modèles MLlib battent nettement la règle de référence (F1 + 0,16 et + 0,17). La référence a elle-même été choisie
   automatiquement comme le meilleur z-score sur la validation.
@@ -383,7 +383,7 @@ serveur détient des identifiants MinIO (compte `mlflow_rw`, limité au bucket `
 Chaque entraînement crée une version du modèle `predimaint_panne_24h`. Le scoring charge `models:/predimaint_panne_24h@champion` :
 changer de champion ne demande aucune modification de code. Le seuil de décision est porté par un tag de la version.
 
-![MLflow : versions du modèle `predimaint_panne_24h`, tags (seuil, métriques de test, lot) et alias `champion` sur la version 3](../captures/mlflow_registre_champion.png)
+![MLflow : versions du modèle `predimaint_panne_24h`, tags (seuil, métriques de test, lot) et alias `champion` sur la version 4](../captures/mlflow_registre_champion.png)
 
 \newpage
 
@@ -435,19 +435,37 @@ aurait coûté 1 à 2 Go de RAM et des cœurs, que nous n'avions pas. Les tables
 
 Le tableau de bord comprend :
 
-- 11 graphiques : KPI globaux, pannes par site, ligne, type et mois, coûts, machines les plus en panne ;
+- 12 graphiques : KPI globaux, pannes par site, ligne, type et mois, coûts, machines les plus en panne ;
+- un compteur « Machines en alerte » et un **Top 10 des machines par risque** : probabilité actuelle de chaque machine (barres),
+  avec le seuil d'alerte du champion tracé en ligne ;
 - les **machines à risque** : dernière probabilité de panne de chaque machine, issue du modèle champion.
 
 Points d'exploitation :
 
 - **Versionné** : il est construit par l'API REST, exporté en ZIP dans le dépôt et **réimporté automatiquement** au démarrage.
-- Testé : base de métadonnées vidée, puis redémarrage ; le tableau de bord est revenu à l'identique.
+- Testé : base de métadonnées vidée, puis redémarrage ; le tableau de bord est revenu à l'identique (Top 10 compris).
 - Les jeux de données sont filtrés sur la dernière `logic_version` : un rejeu ne demande aucune retouche.
+- Les jeux de prédictions ont un cache de 30 s et le tableau de bord se rafraîchit toutes les 60 s.
 
-![Superset : tableau de bord `predimaint`, vu avec le rôle Analyste (lecture seule)](../captures/superset_dashboard_analyste.png)
+![Superset : tableau de bord `predimaint`, vu avec le rôle Analyste (lecture seule), pendant une panne de démonstration](../captures/superset_dashboard_analyste.png)
 
-Le compteur « Machines en alerte » est à 0 sur cette capture : la probabilité la plus haute (0,63) reste sous le seuil du champion
-(≈ 0,96), choisi pour maximiser le F1 sur la validation. Le classement des machines à risque reste exploitable.
+**Pourquoi le seuil est à 0,96.** Le seuil n'est pas fixé à la main : c'est celui qui maximise le F1 sur la période de validation
+(0,955 pour le GBT champion v4, 0,956 pour la v3 ; précision 0,80 et rappel 0,75 sur le test). Il paraît haut parce que les « probabilités » du modèle ne
+sont pas calibrées. À l'entraînement, on garde 30 % des négatifs et on donne un poids de 9,4 aux positifs, pour compenser les 3 %
+de pannes. Les deux effets multiplient la cote apparente d'une panne par environ 9,4 / 0,3 ≈ 31. En première approximation, un score
+de 0,955 (cote 21) correspond donc à une probabilité réelle d'environ 40 %, et le score de 0,63 d'une machine « normalement » à
+risque à environ 5 %. Ce qui compte est l'**ordre** des machines (AUC 0,93) et le seuil, choisis sur les mêmes scores. Une
+calibration (isotone ou de Platt, sur la validation) rendrait les valeurs lisibles en pourcentage sans changer les alertes : c'est
+une amélioration prévue.
+
+**Panne de démonstration.** Le scoring est nocturne, et une heure en cours n'arrive dans Gold qu'après la fermeture de sa fenêtre
+et le watermark : une alerte n'est pas visible en direct. Pour la soutenance, `make demo-panne M=M-042` force sur une machine une
+dégradation progressive (signature d'un roulement, accélérée en 10 minutes au lieu de 24 à 72 h), puis un scoring de démonstration
+toutes les 30 s : l'heure en cours est estimée sur les 3 dernières minutes de relevés Silver, avec les mêmes features, le même
+modèle champion et le même seuil, puis fusionnée dans `gold/predictions` (le scoring nocturne la réécrit ensuite). Mesure : alerte
+écrite dans Gold **4,8 min** après la commande sur M-042 (champion v3), **6,5 min** sur M-061 (champion v4), donc visible dans
+Superset en moins de 8 min, avant la panne (10 min).
+C'est un mode de démonstration, documenté comme tel : la sensibilité varie selon les machines et le type de panne.
 
 ## 7.2 Grafana et Prometheus (technique)
 
@@ -651,7 +669,7 @@ d'architecture, les arbitrages et les limites présentés dans ce rapport sont l
 | Gold = Silver (agrégats horaires) | 6 448 094 relevés ; moyennes et écarts-types exacts |
 | Cube cohérent | total = sites = faits (1 407 pannes) |
 | Test anti-fuite des features | 0 différence |
-| Modèle champion | GBT v3 : AUC 0,930, F1 0,779 (test) |
+| Modèle champion | GBT v4 : AUC 0,930, F1 0,775 (test) |
 | Droit à l'oubli | 0 valeur personnelle restante ; time travel impossible ; compaction Kafka |
 | Accès | MinIO 18/18 ; Superset 6/6 |
 | Catalogue | 23 tables Delta + 5 PostgreSQL ; tags PII, glossaire, propriétaires, lignage |
