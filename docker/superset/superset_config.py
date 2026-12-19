@@ -3,7 +3,7 @@ Configuration de Superset (chargée au démarrage : /app/pythonpath/superset_con
 
 - Métadonnées (utilisateurs, tableaux de bord, graphiques) dans NOTRE Postgres, base "superset".
 - Les données métier viennent de Gold, lu par DuckDB (extension delta) sur MinIO avec le compte
-  bi_ro : LECTURE SEULE, et seulement sur le bucket gold (politique MinIO, CLAUDE.md §7).
+  bi_ro : LECTURE SEULE, et seulement sur le bucket gold (politique MinIO, CONTEXTE_PROJET.md §7).
   Les identifiants bi_ro ne sont PAS stockés dans Superset : ils sont lus dans l'environnement
   (.env) à chaque ouverture de connexion DuckDB (écouteur SQLAlchemy ci-dessous).
 - Pas de Redis ni de Celery : cache en mémoire (SimpleCache), requêtes synchrones.

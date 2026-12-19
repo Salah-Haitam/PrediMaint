@@ -6,7 +6,7 @@ Airflow et MLflow, Superset, Grafana, et OpenMetadata.
 
 **Question prédictive** : la machine va-t-elle tomber en panne dans les prochaines 24 h ?
 
-> État : **projet terminé** (phases 0 à 8). Plan, décisions et journal : `CLAUDE.md`.
+> État : **projet terminé** (phases 0 à 8). Plan, décisions et journal : `CONTEXTE_PROJET.md`.
 
 ## Démonstration en une commande
 
@@ -107,14 +107,14 @@ Les livrables se régénèrent avec les outils de `outils/livrables/` (Node et P
    make check    # bases, topics, buckets, droits MinIO
    make smoke    # Spark -> MinIO -> Delta
    ```
-6. **Créer sa branche de tâche.** Les tâches et relecteurs sont listés dans `CLAUDE.md`, section 10.
+6. **Créer sa branche de tâche.** Les tâches et relecteurs sont listés dans `CONTEXTE_PROJET.md`, section 10.
    ```bash
    git switch main && git pull
    git switch -c phase-N-<tache>       # ex. phase-1-bronze-streaming
    ```
-7. **Ouvrir une pull request vers `main`**, relue par la personne indiquée dans `CLAUDE.md`.
+7. **Ouvrir une pull request vers `main`**, relue par la personne indiquée dans `CONTEXTE_PROJET.md`.
 
-> Avec un assistant IA, lui faire lire `CLAUDE.md` en premier : ce fichier contient tout le contexte, les règles et les décisions du projet.
+> Avec un assistant IA, lui faire lire `CONTEXTE_PROJET.md` en premier : ce fichier contient tout le contexte, les règles et les décisions du projet.
 >
 > Le cahier des charges (PDF fourni par l'enseignant) n'est **pas** versionné dans ce dépôt. Il est à récupérer sur la plateforme du cours.
 

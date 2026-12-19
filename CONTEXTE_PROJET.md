@@ -1,4 +1,4 @@
-# CLAUDE.md — Projet Processus Décisionnel Big Data (EMSI)
+# CONTEXTE_PROJET.md — Projet Processus Décisionnel Big Data (EMSI)
 
 > Fichier de contexte relu à chaque session. À mettre à jour à la fin de chaque phase
 > (cases cochées, décisions, problèmes, responsable).
@@ -176,7 +176,7 @@
 
 ```
 .
-├── README.md, CLAUDE.md, docker-compose.yml, .env.example, Makefile
+├── README.md, CONTEXTE_PROJET.md, docker-compose.yml, .env.example, Makefile
 ├── docker/            # versions.env, Dockerfiles (spark, airflow), init postgres
 ├── scripts/           # init.sh (topics, buckets, politiques, connecteurs)
 ├── data_generator/    # modele.py, historique Parquet, simulateur IoT (la base maintenance relève de Chouaib)
@@ -294,8 +294,10 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
   fiche de contribution en PDF.
 - v1.2 : tag annoté `v1.2` (fiche de contribution finale, aucune relecture non enregistrée) ; release GitHub v1.2 avec le rapport,
   les diapositives et la fiche de contribution en PDF.
-- **Version rendue : v1.3** (tag annoté `v1.3` : fiche validée par le trinôme ; release GitHub v1.3, marquée « latest », avec le
-  rapport, les diapositives et la fiche de contribution en PDF). v1.0, v1.1 et v1.2 restent inchangées.
+- v1.3 : tag annoté `v1.3` (fiche validée par le trinôme) ; release GitHub v1.3 avec le rapport, les diapositives et la fiche de
+  contribution en PDF.
+- **Version rendue : v1.4** (tag annoté `v1.4` : fichier de contexte renommé `CONTEXTE_PROJET.md` ; release GitHub v1.4, marquée
+  « latest », avec le rapport, les diapositives et la fiche de contribution en PDF). v1.0 à v1.3 restent inchangées.
 
 ### Décisions en attente
 

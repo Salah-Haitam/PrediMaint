@@ -162,7 +162,7 @@ def enrichir() -> None:
     lk = lambda schema, nom: f"{LAKE}.default.{schema}.{nom}"      # noqa: E731
     pg = lambda nom: f"{PG}.maintenance.public.{nom}"             # noqa: E731
 
-    # --- Équipes propriétaires (répartition du trinôme, CLAUDE.md §10) ---
+    # --- Équipes propriétaires (répartition du trinôme, CONTEXTE_PROJET.md §10) ---
     equipes = {}
     for nom, affichage in [("equipe_ingestion", "Ingestion, lakehouse et qualité (Rim ZAKI)"),
                            ("equipe_analytics_ml", "Analytics et ML (Chouaib IKTACHE)"),

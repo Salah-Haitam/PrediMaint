@@ -1,6 +1,6 @@
 # =============================================================================
 # Responsable : Haitam SALAH-EDDINE
-# Image Airflow du projet (option A, CLAUDE.md §8) :
+# Image Airflow du projet (option A, CONTEXTE_PROJET.md §8) :
 #   Airflow 2.10 (Python 3.10) + Java 17 + pyspark 3.5.10 + les MÊMES jars que
 #   l'image Spark. Les tâches du DAG lancent leurs jobs avec spark-submit vers
 #   spark://spark-master:7077 ; le driver du job tourne dans ce conteneur.

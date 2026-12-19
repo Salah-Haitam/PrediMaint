@@ -15,7 +15,7 @@ Pour chaque micro-batch (foreachBatch) :
      machine inconnue                                   -> quarantaine avec la raison ;
   5. lignes valides -> silver/capteurs (Delta, partitionné par mois).
 
-Pas de watermark ici (décision CLAUDE.md §3) : aucune donnée n'est jetée pour retard.
+Pas de watermark ici (décision CONTEXTE_PROJET.md §3) : aucune donnée n'est jetée pour retard.
 Écritures idempotentes (txnAppId/txnVersion) : un micro-batch rejoué n'est pas écrit deux fois.
 
 Responsable : Haitam SALAH-EDDINE (avec assistant) — tâche prévue pour Rim ZAKI.

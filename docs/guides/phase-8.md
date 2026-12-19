@@ -103,7 +103,7 @@ budget a été rééquilibré en restant à 10,98 Go. Chaque correction est docu
 - OpenMetadata alimenté automatiquement (OpenLineage).
 
 **4. Comment avez-vous utilisé l'assistant de code, et que maîtrisez-vous vraiment ?**
-L'assistant a écrit une grande partie du code à partir de nos décisions, consignées dans `CLAUDE.md`. Chaque phase a été testée, et
+L'assistant a écrit une grande partie du code à partir de nos décisions, consignées dans `CONTEXTE_PROJET.md`. Chaque phase a été testée, et
 chaque choix est justifié dans les notes et les guides. La fiche de contribution indique honnêtement qui a fait quoi. Chaque membre
 présente les parties de son volet, et doit pouvoir les expliquer sans le code sous les yeux.
 

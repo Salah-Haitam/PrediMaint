@@ -47,7 +47,7 @@ Relectures prévues pour Chouaib (marquées « après coup » dans le journal) :
 ### Tous
 
 - [ ] PR #10 (finalisation) : relire les livrables (rapport, diapositives, questions du jury, cette checklist)
-- [ ] Mettre à jour le journal de `CLAUDE.md` (colonne « Relu par ») une fois les relectures faites
+- [ ] Mettre à jour le journal de `CONTEXTE_PROJET.md` (colonne « Relu par ») une fois les relectures faites
 
 ## 2. Lire les guides de ses phases
 

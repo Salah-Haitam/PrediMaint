@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # =============================================================================
 # Responsable : Haitam SALAH-EDDINE
-# Démarrage d'Airflow dans UN seul conteneur (économie de RAM, CLAUDE.md §8) :
+# Démarrage d'Airflow dans UN seul conteneur (économie de RAM, CONTEXTE_PROJET.md §8) :
 #   1. migration de la base "airflow" (idempotent) ;
 #   2. compte administrateur (créé une seule fois, mot de passe lu dans .env) ;
 #   3. scheduler (LocalExecutor : il exécute aussi les tâches) + webserver.

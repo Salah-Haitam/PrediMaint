@@ -1,6 +1,6 @@
 # Fiche de contribution individuelle — PrediMaint
 
-> Livrable 5 du cahier des charges : « qui a fait quoi ». Établie à partir du journal de `CLAUDE.md` (section 14) et de
+> Livrable 5 du cahier des charges : « qui a fait quoi ». Établie à partir du journal de `CONTEXTE_PROJET.md` (section 14) et de
 > l'historique Git (`git shortlog`, pull requests du dépôt). **Chaque membre relit sa colonne et la signe** ; toute différence avec
 > la réalité doit être corrigée avant la remise.
 
@@ -73,7 +73,7 @@ Ce que chaque membre a fait en plus du tableau ci-dessus : participation, approp
 ### Haitam SALAH-EDDINE — orchestration, visualisation et gouvernance
 
 - Pilotage du projet et intégration : décisions d'architecture (Kappa, application streaming unique, option A pour Airflow, DuckDB
-  pour Superset, OpenMetadata hors `full`) et règles de travail (`CLAUDE.md`).
+  pour Superset, OpenMetadata hors `full`) et règles de travail (`CONTEXTE_PROJET.md`).
 - Réalisation, avec un assistant de code, des phases 0 à 11 (tableau ci-dessus) : exécution, tests chiffrés, corrections des
   incidents (mémoire, idempotence, rejeu) et rédaction du journal.
 - Parties à présenter : problème, architecture, Airflow, gouvernance et RGPD, conclusion (diapositives 1, 3, 4, 9, 11, 12).
@@ -81,7 +81,7 @@ Ce que chaque membre a fait en plus du tableau ci-dessus : participation, approp
 ## 5. Utilisation d'un assistant de code
 
 Le code, les scripts et la documentation ont été produits en grande partie avec un assistant de code fondé sur un modèle de
-langage, à partir des décisions, règles et contraintes consignées dans `CLAUDE.md`. L'assistant a été utilisé depuis le poste et le
+langage, à partir des décisions, règles et contraintes consignées dans `CONTEXTE_PROJET.md`. L'assistant a été utilisé depuis le poste et le
 compte de Haitam. Chaque livrable a été exécuté et vérifié par des contrôles chiffrés (`make verif-*`). Aucune relecture formelle n'a été
 enregistrée sur GitHub.
 
