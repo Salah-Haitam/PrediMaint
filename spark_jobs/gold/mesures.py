@@ -10,7 +10,7 @@ Deux requêtes, MÊME fonction d'agrégation (une seule logique) :
   gold_mesures_live (flux temps réel iot.sensors.raw)
     -> fenêtre d'1 heure avec WATERMARK de 10 minutes : une heure est écrite une fois
        close (append), et un relevé qui arrive plus de 10 min après la fin de son heure
-       est ignoré. C'est le SEUL watermark du pipeline (décision CLAUDE.md §3).
+       est ignoré. C'est le SEUL watermark du pipeline (décision CONTEXTE_PROJET.md §3).
 
   gold_mesures_historique (historique iot.sensors.history)
     -> PAS de watermark : l'historique est rejoué machine par machine, donc dans le

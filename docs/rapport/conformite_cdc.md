@@ -26,7 +26,7 @@ Légende : ✅ couvert et vérifié · ⚠️ couvert avec une limite assumée (
 
 | Exigence | Où dans le rapport | Où dans le dépôt | État | Remarque |
 |---|---|---|---|---|
-| Rôles répartis explicitement (ingestion/lakehouse/qualité ; analytics/ML ; orchestration/visualisation/gouvernance) | § 11.1 (p. 19) | `CLAUDE.md` § 10, `docs/fiche_contribution.md` | ⚠️ | Répartition prévue respectée sur le papier ; la fiche de contribution dit honnêtement qui a écrit le code (voir § 11.2–11.3) |
+| Rôles répartis explicitement (ingestion/lakehouse/qualité ; analytics/ML ; orchestration/visualisation/gouvernance) | § 11.1 (p. 19) | `CONTEXTE_PROJET.md` § 10, `docs/fiche_contribution.md` | ⚠️ | Répartition prévue respectée sur le papier ; la fiche de contribution dit honnêtement qui a écrit le code (voir § 11.2–11.3) |
 | Fiche de proposition (1 page) : titre, sources, architecture, question, RGPD, rôles et stack | — | `docs/fiche_proposition.md` | ✅ | Les 6 rubriques demandées |
 | Au moins une source en flux ou en CDC | § 1.3 (p. 4), § 3.1 (p. 7) | `data_generator/simulateur_iot.py`, Debezium | ✅ | Les deux : flux IoT et CDC |
 | Données réalistes, volume qui justifie un traitement distribué | § 1.3 (p. 4) | `data_generator/generer_historique.py` | ⚠️ | 6,46 M relevés synthétiques (graine fixe) ; limite « données synthétiques » discutée en § 10 |

@@ -371,7 +371,7 @@ services:
       AIRFLOW__CORE__PARALLELISM: "1"            # une tâche à la fois : jobs Spark en série, un seul processus worker
       AIRFLOW__SCHEDULER__PARSING_PROCESSES: "1"
       AIRFLOW__SCHEDULER__MIN_FILE_PROCESS_INTERVAL: "60"
-      AIRFLOW__WEBSERVER__WORKERS: "1"           # économie de RAM (CLAUDE.md §8)
+      AIRFLOW__WEBSERVER__WORKERS: "1"           # économie de RAM (CONTEXTE_PROJET.md §8)
       AIRFLOW__WEBSERVER__WORKER_REFRESH_BATCH_SIZE: "0"   # pas de rotation des workers gunicorn (pics de RAM)
       AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_WEBSERVER_SECRET}
       AIRFLOW__WEBSERVER__EXPOSE_CONFIG: "false"

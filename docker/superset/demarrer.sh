@@ -7,7 +7,7 @@
 #   3. rôles et permissions par défaut (superset init) ;
 #   4. import du tableau de bord versionné (superset/dashboard_predimaint.zip) :
 #      connexion DuckDB vers Gold, jeux de données, graphiques, tableau de bord ;
-#   5. serveur web gunicorn avec 2 workers (économie de RAM, CLAUDE.md §8).
+#   5. serveur web gunicorn avec 2 workers (économie de RAM, CONTEXTE_PROJET.md §8).
 # =============================================================================
 set -euo pipefail
 

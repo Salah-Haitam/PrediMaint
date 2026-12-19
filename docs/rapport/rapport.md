@@ -635,7 +635,7 @@ ce poste.
 
 - **Phases** : 12 phases (0 à 11), chacune sur une branche `phase-N-<sujet>`, fusionnée par une pull request. Une relecture était
   prévue pour chacune ; aucune relecture formelle n'a été enregistrée sur GitHub.
-- **Contrat de contexte** : un fichier `CLAUDE.md` versionné rassemble le sujet, les décisions, les règles et le journal de chaque
+- **Contrat de contexte** : un fichier `CONTEXTE_PROJET.md` versionné rassemble le sujet, les décisions, les règles et le journal de chaque
   phase (problèmes, décisions, vérifications).
 - **Tests à chaque phase** : `verif-bronze`, `verif-silver`, `verif-gold`, `verif-ml`, `verif-acces`, `verif-roles`,
   `verif-governance`. Ce sont des contrôles chiffrés et reproductibles, plutôt que des captures d'écran.
@@ -646,7 +646,7 @@ ce poste.
 
 Ce projet a été développé avec l'aide d'un assistant de code fondé sur un modèle de langage. Cet assistant a écrit une grande
 partie du code, des scripts et de la documentation, à partir des décisions d'architecture, des règles et des contraintes que nous
-avons fixées et consignées dans `CLAUDE.md`. Nous avons relu, exécuté et vérifié chaque livrable par des tests chiffrés. Les choix
+avons fixées et consignées dans `CONTEXTE_PROJET.md`. Nous avons relu, exécuté et vérifié chaque livrable par des tests chiffrés. Les choix
 d'architecture, les arbitrages et les limites présentés dans ce rapport sont les nôtres, et nous en répondons.
 
 \newpage

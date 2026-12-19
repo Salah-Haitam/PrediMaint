@@ -89,7 +89,7 @@ Historique par défaut : 3 230 valeurs manquantes, 3 230 hors plage, 3 226 doubl
 - Garder la valeur brute (`value` en chaîne) **sans perte**. Le parsing et le typage se font en Silver.
 - Garder aussi `topic`, `partition`, `offset` et `timestamp` Kafka : c'est utile pour tracer le rejeu.
 - L'historique couvre **2025-09-07 → 2026-12-01** (±30 s de gigue autour des bornes), avant le flux live. Le rejeu de l'historique doit
-  être terminé **avant** que le watermark de Gold avance sur le live (décision de la section 3 de `CLAUDE.md`).
+  être terminé **avant** que le watermark de Gold avance sur le live (décision de la section 3 de `CONTEXTE_PROJET.md`).
 - Le dernier relevé de l'historique date du 30/11/2026, alors que le live commence au moment où le simulateur démarre.
   Le trou entre les deux est normal.
 
