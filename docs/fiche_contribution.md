@@ -22,20 +22,20 @@ relecture n'est enregistrée sur GitHub. Une grande partie du code a été écri
 | 0 | Squelette, Docker Compose, budget mémoire | Haitam | Haitam (avec assistant) | — |
 | 1 | Générateur d'historique, simulateur IoT, rejeu dans Kafka | Haitam | Haitam (avec assistant) | — |
 | 1 | Schéma Postgres, connecteur Debezium, pannes live | Chouaib | Haitam (avec assistant) | — |
-| 1 | Bronze en streaming | Rim | Haitam (avec assistant) | Haitam |
+| 1 | Bronze en streaming | Rim | Haitam (avec assistant) | — |
 | 2 | Silver, Great Expectations, quarantaine | Rim | Haitam (avec assistant) | — |
 | 2 | Pseudonymisation | Haitam | Haitam (avec assistant) | — |
-| 3 | Gold : cube et KPI | Chouaib | Haitam (avec assistant) | Haitam |
+| 3 | Gold : cube et KPI | Chouaib | Haitam (avec assistant) | — |
 | 3 | Démonstration du rejeu Kappa | Rim | Haitam (avec assistant) | — |
 | 4 | Features et modèle 1 | Chouaib | Haitam (avec assistant) | — |
 | 4 | Modèle 2 et comparaison | Rim | Haitam (avec assistant) | — |
 | 4 | MLflow et Model Registry | Haitam | Haitam (avec assistant) | — |
 | 5 | DAG Airflow | Haitam | Haitam (avec assistant) | — |
-| 6 | Tableau de bord Superset | Rim | Haitam (avec assistant) | Haitam |
-| 6 | Grafana et Prometheus | Chouaib | Haitam (avec assistant) | Haitam |
+| 6 | Tableau de bord Superset | Rim | Haitam (avec assistant) | — |
+| 6 | Grafana et Prometheus | Chouaib | Haitam (avec assistant) | — |
 | 7 | OpenMetadata | Haitam | Haitam (avec assistant) | — |
-| 7 | Droit à l'oubli | Rim | Haitam (avec assistant) | Haitam |
-| 7 | Rôles et accès | Chouaib | Haitam (avec assistant) | Haitam |
+| 7 | Droit à l'oubli | Rim | Haitam (avec assistant) | — |
+| 7 | Rôles et accès | Chouaib | Haitam (avec assistant) | — |
 | 8 | README, `make demo`, intégration | Haitam | Haitam (avec assistant) | — |
 | 8 | Rapport et diapositives | tous | brouillon : Haitam (avec assistant) ; chaque membre complète ses parties | — |
 

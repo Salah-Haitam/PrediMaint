@@ -4,7 +4,7 @@ Le code, les tests, les captures, le rapport (PDF et Word), les diapositives et 
 Les points ci-dessous ne peuvent être faits **que par des humains** : relire, signer, répéter, tester sur une autre machine.
 Cochez chaque case dans une PR (ou directement sur GitHub) quand c'est fait.
 
-Dépôt : https://github.com/Salah-Haitam/PrediMaint — PR fusionnées #1 à #9, PR de finalisation #10.
+Dépôt : https://github.com/Salah-Haitam/PrediMaint — toutes les PR du dépôt.
 
 ---
 
@@ -62,18 +62,18 @@ Chaque guide explique ce qui a été fait, comment le tester et quoi répondre �
 
 ## 3. Fiche de contribution (`docs/fiche_contribution.md`)
 
-La section 2 (réalisation effective) dit honnêtement qui a écrit quoi d'après l'historique Git. La section 3 est **personnelle**.
+La section 2 (réalisation effective) dit honnêtement qui a écrit quoi d'après l'historique Git. La section 4 décrit la contribution de chaque membre.
 
-- [ ] **Rim** rédige sa section : ce qu'elle a fait, relu, testé, compris ; ce qu'elle présente à l'oral
-- [ ] **Chouaib** rédige sa section, de la même façon
-- [ ] **Haitam** relit et complète la sienne
-- [ ] Les trois signent la section 5
+- [x] Section de **Rim** remplie : participation, appropriation des parties, ce qu'elle présente à l'oral
+- [x] Section de **Chouaib** remplie, de la même façon
+- [x] Section de **Haitam** complétée
+- [ ] Les trois signent la section 6, à la main, sur la version imprimée
 
 ## 4. Rapport et diapositives
 
 - [ ] Chacun relit dans `docs/rapport/rapport.md` les sections de ses tâches (voir `docs/rapport/conformite_cdc.md`) et
       corrige si besoin
-- [ ] Régénérer le PDF et le Word après toute modification :
+- [x] Régénérer le PDF et le Word après toute modification :
       `outils/livrables/.venv/Scripts/python outils/livrables/construire_rapport.py`, puis mettre à jour les numéros de page de
       `conformite_cdc.md`
 - [ ] Ouvrir `rapport.docx` dans Word : accepter la mise à jour des champs (table des matières), ajouter le logo EMSI sur la
@@ -96,6 +96,7 @@ But : prouver que le dépôt fonctionne **en suivant seulement le README**, sans
       `docs/soutenance.md`) puis la démonstration de `docs/demo_script.md`
 - [ ] La veille : `make freeze-demo`, puis mesurer le délai de `make demo-panne` sur M-042, M-061 et M-010 (noter chaque délai ;
   garder la machine la plus rapide) ; le jour J, `make demo` doit afficher « PLATEFORME GELÉE » et la même version du champion
+  (déjà fait le 18/12 sur le poste de Haitam : gel sur la v4, M-010 5,5 min, M-061 6,5 min, M-042 8,1 min ; à refaire la veille)
 - [ ] Après la soutenance : `make unfreeze-demo`
 - [ ] Répéter la panne de démonstration : `make demo-panne M=M-042` lancée à 0:30, alerte visible dans Superset avant 8:30
   (5 à 7 min mesurées) ; noter le délai obtenu sur le PC de la soutenance
@@ -106,7 +107,7 @@ But : prouver que le dépôt fonctionne **en suivant seulement le README**, sans
 
 ## 7. Rendu
 
-- [ ] Rendre le dépôt accessible au professeur : dépôt public, ou ajouter son compte GitHub comme collaborateur en lecture
-      (*Settings → Collaborators*)
-- [ ] Vérifier qu'aucun secret n'est versionné (`.env` est ignoré ; seul `.env.example` est dans le dépôt)
+- [x] Rendre le dépôt accessible au professeur : le dépôt est **public**
+- [x] Vérifier qu'aucun secret n'est versionné (`.env` est ignoré ; seul `.env.example` est dans le dépôt) : contrôlé avant
+      chaque commit et avant chaque version (v1.0 à v1.2)
 - [ ] Déposer le rapport (PDF), les diapositives (PDF ou PPTX) et la fiche de contribution signée selon les consignes du module
