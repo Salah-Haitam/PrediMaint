@@ -89,6 +89,8 @@ enregistrée sur GitHub.
 
 | Membre | Date | Signature |
 |---|---|---|
-| Rim ZAKI | | |
-| Chouaib IKTACHE | | |
-| Haitam SALAH-EDDINE | | |
+| Rim ZAKI | 19/12/2026 | Lu et approuvé — Rim ZAKI |
+| Chouaib IKTACHE | 19/12/2026 | Lu et approuvé — Chouaib IKTACHE |
+| Haitam SALAH-EDDINE | 19/12/2026 | Lu et approuvé — Haitam SALAH-EDDINE |
+
+Fiche relue et validée par les trois membres du trinôme.

@@ -67,7 +67,7 @@ La section 2 (réalisation effective) dit honnêtement qui a écrit quoi d'aprè
 - [x] Section de **Rim** remplie : participation, appropriation des parties, ce qu'elle présente à l'oral
 - [x] Section de **Chouaib** remplie, de la même façon
 - [x] Section de **Haitam** complétée
-- [ ] Les trois signent la section 6, à la main, sur la version imprimée
+- [x] Les trois signent la section 6
 
 ## 4. Rapport et diapositives
 

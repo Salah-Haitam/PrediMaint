@@ -292,8 +292,10 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
 - **Code gelé à v1.0** (tag annoté `v1.0` sur `main`, release GitHub v1.0 avec le rapport et les diapositives en PDF).
 - v1.1 : tag annoté `v1.1` (fiche de contribution et rapport corrigés) ; release GitHub v1.1 avec le rapport, les diapositives et la
   fiche de contribution en PDF.
-- **Version rendue : v1.2** (tag annoté `v1.2` : fiche de contribution finale, aucune relecture non enregistrée ; release GitHub
-  v1.2, marquée « latest », avec le rapport, les diapositives et la fiche de contribution en PDF). v1.0 et v1.1 restent inchangées.
+- v1.2 : tag annoté `v1.2` (fiche de contribution finale, aucune relecture non enregistrée) ; release GitHub v1.2 avec le rapport,
+  les diapositives et la fiche de contribution en PDF.
+- **Version rendue : v1.3** (tag annoté `v1.3` : fiche validée par le trinôme ; release GitHub v1.3, marquée « latest », avec le
+  rapport, les diapositives et la fiche de contribution en PDF). v1.0, v1.1 et v1.2 restent inchangées.
 
 ### Décisions en attente
 
