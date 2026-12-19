@@ -1,7 +1,7 @@
 # Fiche de contribution individuelle — PrediMaint
 
 > Livrable 5 du cahier des charges : « qui a fait quoi ». Établie à partir du journal de `CLAUDE.md` (section 14) et de
-> l'historique Git (`git shortlog`, pull requests #1 à #13). **Chaque membre relit sa colonne et la signe** ; toute différence avec
+> l'historique Git (`git shortlog`, pull requests du dépôt). **Chaque membre relit sa colonne et la signe** ; toute différence avec
 > la réalité doit être corrigée avant la remise.
 
 ## 1. Répartition prévue (cahier des charges)
@@ -14,13 +14,13 @@
 
 ## 2. Réalisation effective, tâche par tâche
 
-**Constat de l'historique Git** : Les 33 commits et les 13 pull requests du dépôt ont été faits depuis le compte de Haitam. Aucune
-relecture n'est enregistrée sur GitHub. Une grande partie du code a été écrite avec un **assistant de code** (voir la section 4).
+**Constat de l'historique Git** : Tous les commits et toutes les pull requests du dépôt ont été faits depuis le compte de Haitam. Aucune
+relecture n'est enregistrée sur GitHub. Une grande partie du code a été écrite avec un **assistant de code** (voir la section 5).
 
 | Phase | Tâche | Prévu pour | Réalisé par | Relecture |
 |---|---|---|---|---|
 | 0 | Squelette, Docker Compose, budget mémoire | Haitam | Haitam (avec assistant) | — |
-| 1 | Générateur d'historique, simulateur IoT, rejeu dans Kafka | Haitam | Haitam (avec assistant) | Rim (PR #1, selon le journal) |
+| 1 | Générateur d'historique, simulateur IoT, rejeu dans Kafka | Haitam | Haitam (avec assistant) | — |
 | 1 | Schéma Postgres, connecteur Debezium, pannes live | Chouaib | Haitam (avec assistant) | — |
 | 1 | Bronze en streaming | Rim | Haitam (avec assistant) | Haitam |
 | 2 | Silver, Great Expectations, quarantaine | Rim | Haitam (avec assistant) | — |
