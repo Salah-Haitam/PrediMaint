@@ -290,6 +290,8 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
 - MinIO : `spark_rw` est le seul sur bronze ; `bi_ro` a la lecture seule sur gold.
 - Compaction CDC réglée en mode démo (valeurs de production documentées).
 - **Code gelé à v1.0** (tag annoté `v1.0` sur `main`, release GitHub v1.0 avec le rapport et les diapositives en PDF).
+- **Version rendue : v1.1** (tag annoté `v1.1` : fiche de contribution et rapport corrigés ; release GitHub v1.1 avec le rapport, les
+  diapositives et la fiche de contribution en PDF). v1.0 reste inchangée.
 
 ### Décisions en attente
 
