@@ -62,7 +62,7 @@ Légende : ✅ couvert et vérifié · ⚠️ couvert avec une limite assumée (
 | … limites | § 2.4 (p. 7), § 10 (p. 19) | ✅ | |
 | Support de soutenance (10 à 15 diapositives) | `docs/soutenance.pdf`, `docs/soutenance.pptx` (source `docs/soutenance.md`) | ✅ | 14 diapositives |
 | Démonstration en direct, de l'ingestion au dashboard | `make demo` (`scripts/demo.sh`), `docs/demo_script.md` | ✅ | Captures de secours dans `docs/captures/` ; vidéo de secours à enregistrer (voir `docs/checklist_finale.md`) |
-| Fiche de contribution individuelle | `docs/fiche_contribution.md` | ⚠️ | Sections de Rim et de Chouaib à rédiger par eux-mêmes |
+| Fiche de contribution individuelle | `docs/fiche_contribution.md` | ✅ | Sections des 3 membres remplies, contraintes matérielles expliquées ; signatures à la main sur la version imprimée |
 
 ## Points d'attention avant le rendu
 
