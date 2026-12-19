@@ -627,12 +627,14 @@ Les versions de toutes les images sont figées dans un fichier unique (`docker/v
 
 Le détail de qui a fait quoi, tâche par tâche, est dans la fiche de contribution (`docs/fiche_contribution.md`). Une partie
 importante des tâches prévues pour Rim et Chouaib a été réalisée par Haitam, avec un assistant de code. La fiche l'indique
-honnêtement et précise les relectures.
+honnêtement. La plateforme complète demande environ 11 Go de mémoire pour Docker et 16 Go de RAM sur le poste : seul le poste de
+Haitam le permettait (8 Go pour Rim ; celui de Chouaib ne suffisait pas non plus). Le code a donc été exécuté, testé et intégré sur
+ce poste.
 
 ## 11.2 Méthode de travail
 
-- **Phases** : 9 phases (0 à 8), chacune sur une branche `phase-N-<sujet>`, fusionnée par une pull request. Une relecture était
-  prévue pour chacune ; plusieurs ont été faites après coup.
+- **Phases** : 12 phases (0 à 11), chacune sur une branche `phase-N-<sujet>`, fusionnée par une pull request. Une relecture était
+  prévue pour chacune ; aucune relecture formelle n'a été enregistrée sur GitHub.
 - **Contrat de contexte** : un fichier `CLAUDE.md` versionné rassemble le sujet, les décisions, les règles et le journal de chaque
   phase (problèmes, décisions, vérifications).
 - **Tests à chaque phase** : `verif-bronze`, `verif-silver`, `verif-gold`, `verif-ml`, `verif-acces`, `verif-roles`,
