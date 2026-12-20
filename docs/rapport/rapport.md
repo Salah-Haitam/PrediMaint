@@ -146,9 +146,7 @@ flowchart LR
 ```
 
 Le schéma ci-dessus est une vue simplifiée. Le schéma détaillé (source Mermaid dans `docs/architecture.md`) montre chaque topic,
-chaque requête streaming et chaque bucket :
-
-![Schéma d'architecture détaillé (exporté de `docs/architecture.md`)](../captures/architecture.png)
+chaque requête streaming et chaque bucket ; il est reproduit sur une page entière, en paysage, en **annexe C**.
 
 Le lakehouse est stocké en **Delta Lake sur MinIO** (API S3), dans les buckets `bronze`, `silver`, `gold`, `quarantine`,
 `checkpoints` et `mlflow`.
@@ -449,7 +447,7 @@ Points d'exploitation :
 
 ![Superset : tableau de bord `predimaint`, vu avec le rôle Analyste (lecture seule), pendant une panne de démonstration](../captures/superset_dashboard_analyste.png)
 
-**Pourquoi le seuil est à 0,96.** Le seuil n'est pas fixé à la main : c'est celui qui maximise le F1 sur la période de validation
+**Pourquoi le seuil est à 0,955.** Le seuil n'est pas fixé à la main : c'est celui qui maximise le F1 sur la période de validation
 (0,955 pour le GBT champion v4, 0,956 pour la v3 ; précision 0,80 et rappel 0,75 sur le test). Il paraît haut parce que les « probabilités » du modèle ne
 sont pas calibrées. À l'entraînement, on garde 30 % des négatifs et on donne un poids de 9,4 aux positifs, pour compenser les 3 %
 de pannes. Les deux effets multiplient la cote apparente d'une panne par environ 9,4 / 0,3 ≈ 31. En première approximation, un score
@@ -463,8 +461,8 @@ et le watermark : une alerte n'est pas visible en direct. Pour la soutenance, `m
 dégradation progressive (signature d'un roulement, accélérée en 10 minutes au lieu de 24 à 72 h), puis un scoring de démonstration
 toutes les 30 s : l'heure en cours est estimée sur les 3 dernières minutes de relevés Silver, avec les mêmes features, le même
 modèle champion et le même seuil, puis fusionnée dans `gold/predictions` (le scoring nocturne la réécrit ensuite). Mesure : alerte
-écrite dans Gold **4,8 min** après la commande sur M-042 (champion v3), **6,5 min** sur M-061 (champion v4), donc visible dans
-Superset en moins de 8 min, avant la panne (10 min).
+écrite dans Gold **5 à 8 min** après la commande selon la machine (plateforme gelée sur le champion v4 : M-010 en 5,3 à
+5,5 min, M-061 en 6,1 à 6,5 min), donc visible dans Superset avant la panne (10 min).
 C'est un mode de démonstration, documenté comme tel : la sensibilité varie selon les machines et le type de panne. La veille
 de la soutenance, `make freeze-demo` met le DAG nocturne en pause et fige la version du modèle utilisée (alias MLflow `demo`) :
 le délai mesuré ce jour-là reste valable le jour J.
@@ -679,3 +677,11 @@ d'architecture, les arbitrages et les limites présentés dans ce rapport sont l
 | Droit à l'oubli | 0 valeur personnelle restante ; time travel impossible ; compaction Kafka |
 | Accès | MinIO 18/18 ; Superset 6/6 |
 | Catalogue | 23 tables Delta + 5 PostgreSQL ; tags PII, glossaire, propriétaires, lignage |
+
+<div class="paysage">
+
+# Annexe C — Schéma d'architecture détaillé
+
+![Schéma d'architecture détaillé (exporté de `docs/architecture.md`) : chaque topic, chaque requête streaming et chaque bucket](../captures/architecture.png)
+
+</div>

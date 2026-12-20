@@ -103,12 +103,12 @@ Seulement 3 % des lignes sont positives. Un modèle qui répond toujours « pas 
 Une règle de référence (un seul z-score), une régression logistique et des Gradient-Boosted Trees. Sur le test, le GBT obtient
 F1 0,777 et AUC 0,929, contre 0,607 et 0,838 pour la référence. Le champion actuel (version 4, réentraînée par le DAG du 18/12) obtient F1 0,775 et AUC 0,930.
 
-**19. Pourquoi le seuil d'alerte est-il à 0,96 ? N'est-ce pas trop haut ?** — *Chouaib*
+**19. Pourquoi le seuil d'alerte est-il à 0,955 ? N'est-ce pas trop haut ?** — *Chouaib*
 Le seuil est celui qui maximise le F1 sur la période de validation (jamais sur le test). Il est stocké en tag de la version
 du modèle, et le scoring l'utilise tel quel. Il paraît haut parce que le score du modèle n'est pas une probabilité calibrée.
 Pour apprendre malgré 3 % de positifs, on a gardé 30 % des négatifs et donné un poids de 9,4 aux positifs. Le modèle voit donc
-un monde où les pannes sont environ 31 fois plus fréquentes, et ses scores sont poussés vers 1. Un score de 0,96 correspond à une
-cote de 22 contre 1, soit environ 0,7 contre 1 une fois divisée par 31 : une probabilité réelle d'environ 40 %. Seul le classement
+un monde où les pannes sont environ 31 fois plus fréquentes, et ses scores sont poussés vers 1. Un score de 0,955 correspond à une
+cote de 21 contre 1, soit environ 0,7 contre 1 une fois divisée par 31 : une probabilité réelle d'environ 40 %. Seul le classement
 des machines compte. Pour afficher de vraies probabilités, il faudrait calibrer le modèle (régression isotonique ou de Platt sur la
 validation) ; c'est une piste d'amélioration.
 

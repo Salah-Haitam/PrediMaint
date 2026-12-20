@@ -34,8 +34,8 @@ dépasse la ligne du seuil dans le Top 10.
 
 ## Vérifier
 
-- Délais mesurés : alerte dans Gold à + 4,7 / 4,8 min (M-042, champion v3) et + 6,5 min (M-061, champion v4) ; visible dans
-  Superset ≤ 8 min ; panne à + 10 min. Le délai dépend du champion : refaire la mesure la veille de la soutenance.
+- Délai d'alerte : **5 à 8 min** selon la machine (essais : + 4,7 / 4,8 min sur M-042 avec le champion v3, + 6,5 min sur M-061
+  avec le champion v4) ; panne à + 10 min. Le délai dépend du champion : refaire la mesure la veille de la soutenance.
 - Superset redémarré (réimport du ZIP) : mise en page intacte, Top 10 compris.
 - La panne crée une intervention dans Postgres (CDC visible, `docker compose logs intervention-writer`).
 

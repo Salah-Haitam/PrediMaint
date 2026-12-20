@@ -45,7 +45,7 @@ make slides                   # ≈ 10 s
 
 - *Le rapport fait 21 pages, le cahier des charges en demande 15 à 20 ?* — La page de titre, la table des matières et les annexes
   sont comptées. Le contenu (§ 1 à 11) tient en 18 pages.
-- *Pourquoi « Machines en alerte » vaut 0 ?* — Le seuil du champion (≈ 0,96) maximise le F1 en validation ; aucune machine ne
+- *Pourquoi « Machines en alerte » vaut 0 ?* — Le seuil du champion (0,955) maximise le F1 en validation ; aucune machine ne
   le dépasse sur la dernière heure scorée. Le classement des machines à risque reste exploitable (`docs/questions_jury.md`, Q19).
 - *Comment être sûr que le rapport et le code disent la même chose ?* — Les chiffres viennent des contrôles `make verif-*` ;
   `conformite_cdc.md` relie chaque exigence à une section et à un fichier du dépôt.
