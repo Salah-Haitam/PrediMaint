@@ -6,7 +6,7 @@ Airflow et MLflow, Superset, Grafana, et OpenMetadata.
 
 **Question prédictive** : la machine va-t-elle tomber en panne dans les prochaines 24 h ?
 
-> État : **projet terminé** (phases 0 à 8). Plan, décisions et journal : `CONTEXTE_PROJET.md`.
+> État : **projet terminé** (12 phases, 0 à 11). Plan, décisions et journal : `CONTEXTE_PROJET.md`.
 
 ## Démonstration en une commande
 
@@ -37,7 +37,7 @@ make demo-panne M=M-042     # TYPE=roulement DUREE=600 par défaut
 
 Le simulateur dégrade M-042 progressivement : c'est une signature de panne réaliste, accélérée en 10 min au lieu de 24 à 72 h.
 Un scoring de démonstration tourne toutes les 30 s, avec le modèle champion et son seuil. L'alerte est écrite dans
-`gold/predictions` en 5 à 7 min (mesuré), puis apparaît dans Superset (compteur « Machines en alerte » et « Top 10 des machines par risque »).
+`gold/predictions` en 5 à 8 min (mesuré), puis apparaît dans Superset (compteur « Machines en alerte » et « Top 10 des machines par risque »).
 Ce mode sert **uniquement à la soutenance** ; en fonctionnement normal, le scoring est nocturne (DAG Airflow).
 
 **Gel pour la soutenance.** La veille, `make freeze-demo` met le DAG nocturne en pause et fige la version du modèle utilisée

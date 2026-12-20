@@ -3,8 +3,8 @@
 | Fichier | Rôle |
 |---|---|
 | `rapport.md` | **source unique** du rapport (lisible sur GitHub, schémas en Mermaid) |
-| `rapport.pdf` | version imprimable générée : page de titre, table des matières numérotée, corps 11 pt, numéros de page |
-| `rapport.docx` | version Word générée (même contenu) : pour la mise en page finale, le logo EMSI, les corrections de forme |
+| `rapport.pdf` | version imprimable générée (21 pages) : page de titre avec le logo EMSI, table des matières numérotée, corps 11 pt, numéros de page, schéma détaillé en annexe C (page paysage) |
+| `rapport.docx` | version Word générée (même contenu) : logo EMSI, table des matières remplie, annexe C en paysage |
 | `conformite_cdc.md` | correspondance exigence du cahier des charges → section et page du rapport |
 
 ## Régénérer le PDF et le Word
@@ -23,7 +23,11 @@ Le script (`outils/livrables/construire_rapport.py`) :
 3. **PDF** : pandoc produit une page HTML (`modele_rapport.html`, `rapport.css`) que Chromium imprime en A4. Un second passage
    lit le PDF (pypdf) pour écrire les numéros de page dans la table des matières ;
 4. **Word** : pandoc avec un document de référence généré (corps 11 pt, A4, pied de page numéroté, table des matières sur
-   sa propre page). À l'ouverture, Word propose de mettre à jour les champs : accepter pour remplir la table des matières.
+   sa propre page), puis finition : logo EMSI (`outils/livrables/logo_emsi.png`), annexe C en paysage, et table des matières
+   remplie avec ses numéros de page, lus sur un export PDF du Word fait par Word ou WPS (`docx_en_pdf.ps1`). Sans Word ni WPS,
+   les entrées sont écrites sans numéro et Word les calcule à l'ouverture (accepter la mise à jour des champs).
+
+Le logo et les tables des matières sont produits à chaque `make rapport` : il n'y a plus rien à ajouter à la main.
 
 Pas besoin de LaTeX. Les captures d'écran viennent de `docs/captures/` (`make captures`, `make captures-governance`).
 

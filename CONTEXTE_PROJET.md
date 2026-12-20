@@ -296,8 +296,10 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
   les diapositives et la fiche de contribution en PDF.
 - v1.3 : tag annoté `v1.3` (fiche validée par le trinôme) ; release GitHub v1.3 avec le rapport, les diapositives et la fiche de
   contribution en PDF.
-- **Version rendue : v1.4** (tag annoté `v1.4` : fichier de contexte renommé `CONTEXTE_PROJET.md` ; release GitHub v1.4, marquée
-  « latest », avec le rapport, les diapositives et la fiche de contribution en PDF). v1.0 à v1.3 restent inchangées.
+- v1.4 : tag annoté `v1.4` (fichier de contexte renommé `CONTEXTE_PROJET.md`) ; release GitHub v1.4 avec le rapport, les
+  diapositives et la fiche de contribution en PDF.
+- **Version rendue : v1.5** (tag annoté `v1.5` : « Version rendue — chiffres harmonisés, rapport final » ; release GitHub v1.5,
+  marquée « latest », avec le rapport, les diapositives et la fiche de contribution en PDF). v1.0 à v1.4 restent inchangées.
 
 ### Décisions en attente
 
@@ -694,7 +696,7 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
     `features.mesures_par_heure` ; cibles `demo-panne` (`M`, `TYPE`, `DUREE`) et `demo-score` ;
   - Superset : « Top 10 des machines par risque » (seuil en ligne), cache de 30 s sur les prédictions, rafraîchissement 60 s,
     12 graphiques ; ZIP réexporté ;
-  - `docs/demo_script.md` (lancement à 3:00, alerte à 8:30, plan B), rapport § 7.1 (seuil 0,96 et poids de classes, mode démo),
+  - `docs/demo_script.md` (lancement à 3:00, alerte à 8:30, plan B), rapport § 7.1 (seuil 0,955 et poids de classes, mode démo),
     `docs/questions_jury.md` (Q19 seuil, Q31 panne de démo), notes, guide `docs/guides/phase-10.md`, README, checklist ;
     captures Superset (alerte visible), MLflow (champion v4), Airflow et Spark refaites ; rapport et diapositives régénérés.
 - Décisions : mode **de démonstration** seulement (le scoring normal reste nocturne) ; M-042 + roulement par défaut (sonde :
@@ -734,6 +736,20 @@ Dépôt : https://github.com/Salah-Haitam/PrediMaint. Pour désigner un relecteu
   - gel / dégel / regel testés ;
   - plateforme gelée sur la v4 (seuil 0,955) : M-010 + 5,5 min, M-061 + 6,5 min, M-042 + 8,1 min (machine tombée 1 h avant).
 - État laissé : **plateforme gelée** (v4).
+
+### Version v1.5 (20/12/2026) : chiffres harmonisés, rapport final
+
+- Demande de Haitam, après une vérification complète des livrables.
+- Chiffres harmonisés dans tous les documents (rapport, soutenance, README, `demo_script.md`, guides, `questions_jury.md`) :
+  **12 phases** (0 à 11), délai d'alerte de `make demo-panne` **5 à 8 min**, seuil **0,955**.
+- `make rapport` produit désormais le logo EMSI et les tables des matières remplies (PDF et Word) : rien n'est plus ajouté à la
+  main. Schéma détaillé en **annexe C**, page A4 paysage (texte ≈ 1,5 fois plus grand) ; rapport toujours à 21 pages
+  (tableaux sécables, captures ≤ 100 mm). Numéros de page de `conformite_cdc.md` mis à jour.
+- Démonstration : machine **M-010** (mesures du 20/12, plateforme gelée v4 : M-010 5,3 min, M-061 6,1 min, M-042 5,2 min ;
+  M-010 retenue pour sa régularité). Journaux de preuve produits dans `preuves/` (non versionné) : `verifs.log` (7 contrôles OK),
+  `droit_oubli.log` (technicien 15 effacé, KPI identiques avant / après), `replay-rapport.log` (v1 / v2 conformes au rapport).
+- Mots de passe des interfaces web passés à « admin123 » dans le `.env` local (OpenMetadata : « Admin123@ », sa politique refuse
+  « admin123 ») ; mots de passe internes inchangés. Rien de cela n'est versionné.
 
 ### Règle de travail modifiée (16/12/2026, validée par Haitam)
 

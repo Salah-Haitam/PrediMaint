@@ -163,7 +163,7 @@ Airflow : dernière exécution, 7 tâches en succès · MLflow : version 4 = ali
 
 ![bg right:42% fit](captures/superset_dashboard_analyste.png)
 
-- **Superset** (métier) : 12 graphiques, dont le **Top 10 des machines par risque** avec le seuil ; alerte en direct avec `make demo-panne` (5 à 7 min) ; lit Gold via **DuckDB** avec un compte **lecture seule sur `gold`** ; tableau de bord versionné et réimporté automatiquement
+- **Superset** (métier) : 12 graphiques, dont le **Top 10 des machines par risque** avec le seuil ; alerte en direct avec `make demo-panne` (5 à 8 min) ; lit Gold via **DuckDB** avec un compte **lecture seule sur `gold`** ; tableau de bord versionné et réimporté automatiquement
 - **Grafana** (technique) : débit Kafka, **lag du streaming** (listener Spark), valeurs capteurs en direct
 - Deux publics, deux échelles de temps
 
@@ -190,7 +190,7 @@ Airflow : dernière exécution, 7 tâches en succès · MLflow : version 4 = ali
 
 - Données synthétiques ; 1 broker, 1 worker ; rétention infinie ; cube réécrit en entier
 - Ce qui marche, mesuré : rejeu, exactly-once, qualité, ML sans fuite, promotion contrôlée, effacement RGPD vérifié
-- Méthode : 9 phases, une branche et une PR chacune, tests chiffrés, journal des décisions
+- Méthode : 12 phases, une branche et une PR chacune, tests chiffrés, journal des décisions
 - Développé avec un assistant de code ; décisions, vérifications et limites : les nôtres
 
 **Démonstration**

@@ -98,8 +98,8 @@ But : prouver que le dépôt fonctionne **en suivant seulement le README**, sans
   garder la machine la plus rapide) ; le jour J, `make demo` doit afficher « PLATEFORME GELÉE » et la même version du champion
   (déjà fait le 18/12 sur le poste de Haitam : gel sur la v4, M-010 5,5 min, M-061 6,5 min, M-042 8,1 min ; à refaire la veille)
 - [ ] Après la soutenance : `make unfreeze-demo`
-- [ ] Répéter la panne de démonstration : `make demo-panne M=M-042` lancée à 0:30, alerte visible dans Superset avant 8:30
-  (5 à 7 min mesurées) ; noter le délai obtenu sur le PC de la soutenance
+- [ ] Répéter la panne de démonstration : `make demo-panne M=M-010` lancée à 0:30, alerte visible dans Superset avant 8:30
+  (5 à 8 min mesurées) ; noter le délai obtenu sur le PC de la soutenance
 - [ ] Répéter les transitions entre orateurs et les questions de `docs/questions_jury.md`
 - [ ] Enregistrer la **vidéo de secours** de la démonstration (ingestion → Bronze/Silver/Gold → Superset → Grafana →
       MLflow → OpenMetadata). Les captures de `docs/captures/` servent aussi de plan B

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- Responsable : Haitam SALAH-EDDINE (avec assistant)
-     Modèle pandoc du rapport (HTML imprimé en PDF par Chromium) : page de titre, table des matières, corps. -->
+     Modèle pandoc du rapport (HTML imprimé en PDF par Chromium) : page de titre (logo EMSI), table des matières, corps. -->
 <html lang="$lang$">
 <head>
   <meta charset="utf-8" />
@@ -11,6 +11,9 @@ $endfor$
 </head>
 <body>
 <section class="page-titre">
+$if(logo)$
+  <img class="logo" src="$logo$" alt="Logo de l'EMSI" />
+$endif$
   <p class="ecole">$ecole$</p>
   <p class="module">$module$</p>
   <h1 class="titre">$title$</h1>

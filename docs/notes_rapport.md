@@ -828,7 +828,7 @@ Problèmes trouvés **uniquement** grâce à cette vérification visuelle :
   recadrée sur les nœuds.
 
 Remarque sur le tableau de bord : « Machines en alerte » vaut 0 sur la capture. Ce n'est pas un graphique vide : la plus forte
-probabilité (0,63) reste sous le seuil du champion (≈ 0,96, F1 maximal sur la validation). Le classement « machines à risque »
+probabilité (0,63) reste sous le seuil du champion (0,955, F1 maximal sur la validation). Le classement « machines à risque »
 reste exploitable. C'est expliqué dans le rapport (§ 7.1).
 
 ### Rapport, schéma et diapositives
@@ -848,7 +848,18 @@ reste exploitable. C'est expliqué dans le rapport (§ 7.1).
     on réimprime.
 - **Word** : document de référence généré par le script (11 pt, A4, pied de page numéroté). La table des matières est un champ
   Word, rempli à l'ouverture quand on accepte la mise à jour. Le nombre de pages Word n'a pas été mesuré, faute de Word ou de
-  LibreOffice sur le poste ; il est proche de celui du PDF.
+  LibreOffice sur le poste ; il est proche de celui du PDF. *(Remplacé en v1.5, voir ci-dessous.)*
+- **v1.5 (20/12/2026) : logo, sommaire et schéma détaillé produits par `make rapport`.** Le logo EMSI et la table des matières
+  remplie avaient d'abord été ajoutés à la main ; une reconstruction les aurait effacés. Ils font maintenant partie du script :
+  - logo `outils/livrables/logo_emsi.png` sur la page de titre du PDF (modèle HTML) et du Word (post-traitement du DOCX) ;
+  - Word : table des matières écrite avec ses entrées (liens et champs `PAGEREF`) ; les numéros sont lus sur un export PDF du DOCX
+    fait par Word ou WPS (`docx_en_pdf.ps1`, automatisation COM), en deux passages comme pour le PDF. Sans Word ni WPS, les entrées
+    sont écrites sans numéro et Word les calcule à l'ouverture ;
+  - le schéma détaillé (texte ≈ 5 pt en portrait) passe en **annexe C, sur une page A4 paysage** à pleine largeur : texte ≈ 1,5 fois
+    plus grand. En § 2.1, la page cassait le flux et laissait un tiers de page vide (22 pages) : en fin de rapport, aucun blanc ;
+  - pour rester à 21 pages : les longs tableaux peuvent continuer sur la page suivante (en-tête répété, aucune ligne coupée) et
+    les captures sont limitées à 100 mm de haut (115 mm avant). Le corps reste à 11 pt ;
+  - Word : 25 pages (mise en page Word plus aérée), dernière section en paysage pour l'annexe C.
 - **Diapositives** : 14 (Marp → PDF et PPTX). Le PPTX de Marp contient des images de diapositives, pas du texte modifiable : les
   corrections se font dans `soutenance.md`. Marp n'arrive pas à piloter le Chromium de Playwright (délai dépassé), il utilise le
   Chrome ou l'Edge du poste.
@@ -856,7 +867,7 @@ reste exploitable. C'est expliqué dans le rapport (§ 7.1).
 ### Limites
 
 - Les captures montrent l'état du 17/12/2026 ; il faut les refaire si les données ou les tableaux de bord changent.
-- Les numéros de page de `docs/rapport/conformite_cdc.md` sont à mettre à jour après chaque reconstruction du rapport.
+- Les numéros de page de `docs/rapport/conformite_cdc.md` sont à mettre à jour après chaque reconstruction du rapport. (fait pour la v1.5).
 
 ## Phase 10 : prédiction visible en direct (panne de démonstration)
 
@@ -899,12 +910,12 @@ reste exploitable. C'est expliqué dans le rapport (§ 7.1).
 
 - Une fenêtre courte (3 min) suit la dégradation récente au lieu de la diluer dans des relevés encore normaux.
 - Un premier cycle prend ≈ 40 s (démarrage de Spark), les suivants 16 à 25 s.
-- Délai total jusqu'à Superset : alerte (4,7 à 6,5 min selon la machine et le champion), plus au plus 30 s de cache et 60 s de
-  rafraîchissement, soit **≤ 8 min**. La commande est donc lancée à 0:30 dans le script de démo, pour l'étape 8:30.
+- Délai d'alerte retenu pour tous les documents : **5 à 8 min** selon la machine et le champion (essais ci-dessus et mesures
+  de la Phase 11), plus au plus 30 s de cache et 60 s de rafraîchissement dans Superset. La commande est donc lancée à 0:30 dans le script de démo, pour l'étape 8:30.
 - L'exécution nocturne du 18/12 (lancée au redémarrage de Docker) a promu un champion v4 (seuil 0,955, F1 test 0,775) pendant
   la mise au point : le délai dépend du modèle, d'où la consigne de refaire la mesure la veille.
 
-### Pourquoi le seuil est à 0,96
+### Pourquoi le seuil est à 0,955
 
 - Le seuil est le F1 maximal sur la validation.
 - L'entraînement garde 30 % des négatifs et pondère les positifs à 9,37. La cote apparente est multipliée par ≈ 9,37 / 0,3 ≈ 31.
