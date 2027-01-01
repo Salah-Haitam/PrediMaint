@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PrediMaint expliqué simplement</title>
+<style>
+:root{
+  --rim:#1d4ed8; --rim-pale:#dbeafe;
+  --chouaib:#c2410c; --chouaib-pale:#ffedd5;
+  --haitam:#6d28d9; --haitam-pale:#ede9fe;
+  --equipe:#0f766e; --equipe-pale:#ccfbf1;
+  --bronze:#a16207; --silver:#64748b; --gold:#ca8a04;
+  --ok:#15803d; --alerte:#dc2626;
+  --texte:#0f172a; --doux:#475569; --fond:#f8fafc; --carte:#ffffff; --bord:#e2e8f0;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font-family:"Segoe UI",Calibri,Arial,sans-serif;color:var(--texte);background:var(--fond);line-height:1.6;font-size:18px}
+a{color:inherit}
+header.haut{background:linear-gradient(135deg,#0f172a,#1e3a8a);color:#fff;padding:56px 24px 40px;text-align:center}
+header.haut h1{margin:0;font-size:46px;letter-spacing:.5px}
+header.haut p.accroche{font-size:22px;max-width:820px;margin:14px auto 0;color:#dbeafe}
+.trio{display:flex;flex-wrap:wrap;gap:16px;justify-content:center;margin-top:30px}
+.membre{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.25);border-radius:14px;padding:14px 18px;min-width:230px;text-align:left}
+.membre b{display:block;font-size:19px}
+.membre span{font-size:15px;color:#cbd5e1}
+.pastille{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:8px;vertical-align:-1px}
+nav.sommaire{position:sticky;top:0;z-index:10;background:#fff;border-bottom:1px solid var(--bord);overflow-x:auto;white-space:nowrap;padding:8px 12px}
+nav.sommaire a{display:inline-block;text-decoration:none;font-size:15px;padding:6px 10px;border-radius:999px;color:var(--doux)}
+nav.sommaire a:hover{background:var(--fond);color:var(--texte)}
+main{max-width:1060px;margin:0 auto;padding:10px 20px 60px}
+section{scroll-margin-top:60px;background:var(--carte);border:1px solid var(--bord);border-radius:18px;padding:30px 32px;margin:28px 0;box-shadow:0 1px 3px rgba(15,23,42,.05)}
+section h2{margin:0 0 6px;font-size:30px;line-height:1.2}
+section h2 .n{display:inline-flex;width:42px;height:42px;border-radius:50%;align-items:center;justify-content:center;color:#fff;font-size:20px;margin-right:12px;vertical-align:4px}
+.qui{display:inline-flex;align-items:center;gap:8px;font-size:15px;font-weight:600;padding:5px 12px;border-radius:999px;margin:6px 0 14px}
+.qui.rim{background:var(--rim-pale);color:var(--rim)} .n.rim{background:var(--rim)}
+.qui.chouaib{background:var(--chouaib-pale);color:var(--chouaib)} .n.chouaib{background:var(--chouaib)}
+.qui.haitam{background:var(--haitam-pale);color:var(--haitam)} .n.haitam{background:var(--haitam)}
+.qui.equipe{background:var(--equipe-pale);color:var(--equipe)} .n.equipe{background:var(--equipe)}
+section.rim{border-top:6px solid var(--rim)} section.chouaib{border-top:6px solid var(--chouaib)}
+section.haitam{border-top:6px solid var(--haitam)} section.equipe{border-top:6px solid var(--equipe)}
+.image{background:#fff;border:1px solid var(--bord);border-radius:14px;padding:12px;margin:18px 0}
+.image svg{width:100%;height:auto;display:block}
+.legende{font-size:15px;color:var(--doux);text-align:center;margin-top:6px}
+.analogie{background:#fefce8;border-left:5px solid #eab308;border-radius:8px;padding:12px 16px;margin:16px 0}
+.analogie::before{content:"💡 Pour comprendre : ";font-weight:700}
+.retenir{background:#f0fdf4;border-left:5px solid var(--ok);border-radius:8px;padding:12px 16px;margin:16px 0}
+.retenir::before{content:"✔ À retenir : ";font-weight:700;color:var(--ok)}
+.chiffres{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin:18px 0}
+.chiffre{border:1px solid var(--bord);border-radius:14px;padding:16px;text-align:center;background:var(--fond)}
+.chiffre .v{font-size:36px;font-weight:700;line-height:1.1}
+.chiffre .l{font-size:15px;color:var(--doux);margin-top:6px}
+.deux{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media (max-width:760px){.deux{grid-template-columns:1fr} header.haut h1{font-size:34px} section{padding:22px 18px}}
+.mot{font-weight:700}
+table.simple{border-collapse:collapse;width:100%;font-size:16px;margin:12px 0}
+table.simple th,table.simple td{border:1px solid var(--bord);padding:8px 10px;text-align:left;vertical-align:top}
+table.simple th{background:var(--fond)}
+.barre{height:26px;border-radius:6px;background:var(--fond);border:1px solid var(--bord);overflow:hidden;margin:4px 0 12px}
+.barre i{display:block;height:100%;width:0;transition:width 1.6s ease;border-radius:6px}
+.reveal{opacity:0;transform:translateY(24px);transition:opacity .7s ease,transform .7s ease}
+.reveal.vu{opacity:1;transform:none}
+button.bouton{font:inherit;font-size:16px;font-weight:600;border:0;border-radius:10px;padding:10px 18px;cursor:pointer;background:var(--equipe);color:#fff}
+button.bouton:hover{filter:brightness(1.1)}
+input[type=range]{width:100%;accent-color:var(--chouaib)}
+.etat{font-size:22px;font-weight:700;text-align:center;padding:10px;border-radius:10px;margin-top:10px;transition:background .3s,color .3s}
+.etat.calme{background:#dcfce7;color:var(--ok)} .etat.alarme{background:#fee2e2;color:var(--alerte);animation:clignote 1s infinite}
+@keyframes clignote{50%{opacity:.55}}
+/* animations des schémas */
+@keyframes onde{0%{r:6;opacity:.9}100%{r:34;opacity:0}}
+.onde{fill:none;stroke-width:2;animation:onde 2s infinite ease-out}
+.onde.d2{animation-delay:.7s}.onde.d3{animation-delay:1.4s}
+@keyframes defile{from{transform:translateX(-140px)}to{transform:translateX(860px)}}
+.message{animation:defile 9s linear infinite}
+@keyframes allume{0%,100%{fill:#e2e8f0;stroke:#94a3b8}10%,30%{fill:#bbf7d0;stroke:#15803d}}
+.etape{fill:#e2e8f0;stroke:#94a3b8;animation:allume 8.4s infinite both}
+@keyframes monte{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+.colonne{transform-origin:bottom;transform-box:fill-box;animation:monte 1.5s ease-out both}
+@keyframes trace{to{stroke-dashoffset:0}}
+.trace{stroke-dasharray:900;stroke-dashoffset:900;animation:trace 4s ease-in-out infinite alternate}
+@keyframes efface{0%,20%{opacity:1}55%,100%{opacity:.08}}
+.efface{animation:efface 4s infinite alternate}
+@keyframes cache{0%,30%{opacity:1}50%,100%{opacity:0}}
+@keyframes montre{0%,40%{opacity:0}60%,100%{opacity:1}}
+.avant{animation:cache 5s infinite alternate}.apres{animation:montre 5s infinite alternate}
+@keyframes remplit{from{width:0}to{width:var(--w)}}
+@keyframes tourne{to{transform:rotate(360deg)}}
+.engrenage{transform-origin:center;transform-box:fill-box;animation:tourne 6s linear infinite}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.reveal{opacity:1;transform:none}}
+footer{text-align:center;color:var(--doux);font-size:15px;padding:30px 20px 50px}
+.glossaire dt{font-weight:700;margin-top:10px}
+.glossaire dd{margin:2px 0 0 0;color:#334155}
+</style>
+</head>
+<body>
+
+<header class="haut">
+  <h1>PrediMaint</h1>
+  <p class="accroche">Un système qui surveille les machines d'une usine et <b>prévient avant qu'une machine tombe en panne</b>.<br>
+  Expliqué simplement, sans connaissances en informatique.</p>
+  <div class="trio">
+    <div class="membre"><b><span class="pastille" style="background:#60a5fa"></span>Rim ZAKI</b><span>Arrivée des données, stockage et contrôle qualité</span></div>
+    <div class="membre"><b><span class="pastille" style="background:#fb923c"></span>Chouaib IKTACHE</b><span>Chiffres clés et prédiction des pannes</span></div>
+    <div class="membre"><b><span class="pastille" style="background:#a78bfa"></span>Haitam SALAH-EDDINE</b><span>Organisation, tableaux de bord, protection des données</span></div>
+  </div>
+  <p style="margin-top:22px;color:#cbd5e1;font-size:15px">Projet EMSI · Module Processus Décisionnel Big Data · Chaque partie indique le membre de l'équipe qui en est responsable.</p>
+</header>
+
+<nav class="sommaire">
+  <a href="#idee">L'idée</a><a href="#vue">Vue d'ensemble</a><a href="#sources">Les données</a><a href="#journal">Le journal</a>
+  <a href="#etages">Les 3 étages</a><a href="#chiffres">Les chiffres</a><a href="#prediction">La prédiction</a>
+  <a href="#nuit">Chaque nuit</a><a href="#ecrans">Les écrans</a><a href="#protection">Protection</a>
+  <a href="#machine">Un seul PC</a><a href="#demo">La démo</a><a href="#limites">Limites</a><a href="#mots">Les mots</a>
+</nav>
+
+<main>
+
+<!-- 1. L'IDÉE -->
+<section id="idee" class="equipe reveal">
+  <h2><span class="n equipe">1</span>L'idée en une minute</h2>
+  <div class="qui equipe">👥 Les trois membres : Rim ZAKI, Chouaib IKTACHE, Haitam SALAH-EDDINE</div>
+  <p>Dans une usine, quand une machine tombe en panne <b>sans prévenir</b>, la production s'arrête, il faut commander des pièces en urgence
+  et les réparations coûtent cher. L'idéal serait de savoir <b>à l'avance</b> qu'une machine va lâcher, pour la réparer au bon moment.</p>
+  <p>Notre projet, <b>PrediMaint</b>, fait exactement cela : il écoute en permanence les « constantes » de 100 machines
+  (température, vibration, pression, vitesse) et répond à une seule question :</p>
+  <p style="font-size:24px;text-align:center;font-weight:700;color:var(--equipe);margin:20px 0">« Cette machine va-t-elle tomber en panne dans les prochaines 24 heures ? »</p>
+  <div class="analogie">C'est comme un médecin qui surveille la température et le pouls d'un patient. Quand les constantes commencent
+  à changer d'une façon inquiétante, il donne l'alerte <b>avant</b> la crise, pas après.</div>
+  <div class="image">
+    <svg viewBox="0 0 900 220" role="img" aria-label="Une machine dont la vibration monte, puis une alerte avant la panne">
+      <rect x="30" y="60" width="140" height="110" rx="12" fill="#e2e8f0" stroke="#64748b" stroke-width="2"/>
+      <circle cx="100" cy="115" r="30" fill="#fff" stroke="#64748b" stroke-width="3"/>
+      <g class="engrenage"><path d="M100 92 l6 10 h-12z M100 138 l6 -10 h-12z M77 115 l10 6 v-12z M123 115 l-10 6 v-12z" fill="#64748b"/></g>
+      <text x="100" y="195" text-anchor="middle" font-size="16" fill="#334155">une machine</text>
+      <circle cx="170" cy="70" r="6" fill="#0f766e"/>
+      <circle cx="170" cy="70" class="onde" stroke="#0f766e"/><circle cx="170" cy="70" class="onde d2" stroke="#0f766e"/>
+      <path d="M230 160 C 330 160, 380 155, 430 145 S 540 100, 600 60" fill="none" stroke="#c2410c" stroke-width="4" class="trace"/>
+      <line x1="230" y1="80" x2="640" y2="80" stroke="#dc2626" stroke-dasharray="8 6" stroke-width="2"/>
+      <text x="236" y="72" font-size="15" fill="#dc2626">seuil d'alerte</text>
+      <text x="236" y="190" font-size="15" fill="#334155">la vibration monte peu à peu…</text>
+      <g transform="translate(700,40)">
+        <circle cx="70" cy="70" r="58" fill="#fee2e2" stroke="#dc2626" stroke-width="3"><animate attributeName="r" values="54;62;54" dur="1.4s" repeatCount="indefinite"/></circle>
+        <text x="70" y="64" text-anchor="middle" font-size="34">⚠</text>
+        <text x="70" y="96" text-anchor="middle" font-size="16" font-weight="700" fill="#dc2626">ALERTE</text>
+      </g>
+      <text x="770" y="200" text-anchor="middle" font-size="15" fill="#334155">…avant la panne</text>
+    </svg>
+  </div>
+  <div class="chiffres">
+    <div class="chiffre"><div class="v" data-compte="100">0</div><div class="l">machines surveillées</div></div>
+    <div class="chiffre"><div class="v">3</div><div class="l">sites : Casablanca, Kénitra, Tanger</div></div>
+    <div class="chiffre"><div class="v" data-compte="6457773">0</div><div class="l">mesures sur 450 jours d'historique</div></div>
+    <div class="chiffre"><div class="v">24 h</div><div class="l">d'avance sur la panne</div></div>
+  </div>
+</section>
+
+<!-- 2. VUE D'ENSEMBLE -->
+<section id="vue" class="haitam reveal">
+  <h2><span class="n haitam">2</span>Le chemin complet d'une mesure</h2>
+  <div class="qui haitam">🧭 Responsable de l'architecture d'ensemble : Haitam SALAH-EDDINE</div>
+  <p>Voici le voyage d'une information, du capteur de la machine jusqu'à l'écran du responsable de l'usine. Les petits points
+  qui bougent sont les mesures qui circulent. Chaque étape est expliquée plus bas.</p>
+  <div class="image">
+    <svg viewBox="0 0 960 330" role="img" aria-label="Schéma : sources, journal, trois étages, puis tableaux de bord et prédiction">
+      <defs><marker id="f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#94a3b8"/></marker></defs>
+      <!-- sources -->
+      <g font-size="14" text-anchor="middle">
+        <rect x="10" y="20" width="150" height="70" rx="12" fill="#dbeafe" stroke="#1d4ed8"/><text x="85" y="50">📡 Capteurs</text><text x="85" y="70" fill="#475569">en direct</text>
+        <rect x="10" y="130" width="150" height="70" rx="12" fill="#dbeafe" stroke="#1d4ed8"/><text x="85" y="160">📒 Carnet</text><text x="85" y="180" fill="#475569">d'entretien</text>
+        <rect x="10" y="240" width="150" height="70" rx="12" fill="#dbeafe" stroke="#1d4ed8"/><text x="85" y="270">🗄️ Historique</text><text x="85" y="290" fill="#475569">450 jours</text>
+        <!-- journal -->
+        <rect x="230" y="110" width="150" height="110" rx="12" fill="#eff6ff" stroke="#1d4ed8" stroke-width="2"/><text x="305" y="155" font-weight="700">📜 Journal</text><text x="305" y="178" fill="#475569">(Kafka)</text><text x="305" y="198" fill="#475569">tout y est noté</text>
+        <!-- étages -->
+        <rect x="450" y="40" width="160" height="70" rx="10" fill="#fef3c7" stroke="#a16207"/><text x="530" y="70" font-weight="700" fill="#a16207">Bronze</text><text x="530" y="90" fill="#475569">brut</text>
+        <rect x="450" y="130" width="160" height="70" rx="10" fill="#f1f5f9" stroke="#64748b"/><text x="530" y="160" font-weight="700" fill="#475569">Silver</text><text x="530" y="180" fill="#475569">nettoyé</text>
+        <rect x="450" y="220" width="160" height="70" rx="10" fill="#fef9c3" stroke="#ca8a04"/><text x="530" y="250" font-weight="700" fill="#a16207">Gold</text><text x="530" y="270" fill="#475569">prêt à l'emploi</text>
+        <!-- sorties -->
+        <rect x="690" y="20" width="250" height="70" rx="12" fill="#ffedd5" stroke="#c2410c"/><text x="815" y="50">🔮 Prédiction des pannes</text><text x="815" y="70" fill="#475569">apprentissage automatique</text>
+        <rect x="690" y="130" width="250" height="70" rx="12" fill="#ede9fe" stroke="#6d28d9"/><text x="815" y="160">📊 Tableaux de bord</text><text x="815" y="180" fill="#475569">pour l'usine et pour l'équipe IT</text>
+        <rect x="690" y="240" width="250" height="70" rx="12" fill="#ede9fe" stroke="#6d28d9"/><text x="815" y="270">🔒 Protection des données</text><text x="815" y="290" fill="#475569">et catalogue</text>
+      </g>
+      <g stroke="#94a3b8" stroke-width="2" fill="none" marker-end="url(#f)">
+        <path id="p1" d="M160 55 C 200 55, 200 140, 230 145"/>
+        <path id="p2" d="M160 165 L230 165"/>
+        <path id="p3" d="M160 275 C 200 275, 200 190, 230 185"/>
+        <path id="p4" d="M380 165 C 420 165, 410 75, 450 75"/>
+        <path id="p5" d="M530 110 L530 130"/>
+        <path id="p6" d="M530 200 L530 220"/>
+        <path id="p7" d="M610 255 C 660 255, 650 55, 690 55"/>
+        <path id="p8" d="M610 255 C 650 255, 650 165, 690 165"/>
+        <path id="p9" d="M610 255 C 650 255, 650 275, 690 275"/>
+      </g>
+      <g>
+        <circle r="6" fill="#1d4ed8"><animateMotion dur="2.5s" repeatCount="indefinite"><mpath href="#p1"/></animateMotion></circle>
+        <circle r="6" fill="#1d4ed8"><animateMotion dur="2.5s" begin=".8s" repeatCount="indefinite"><mpath href="#p2"/></animateMotion></circle>
+        <circle r="6" fill="#1d4ed8"><animateMotion dur="2.5s" begin="1.6s" repeatCount="indefinite"><mpath href="#p3"/></animateMotion></circle>
+        <circle r="6" fill="#a16207"><animateMotion dur="2s" begin=".4s" repeatCount="indefinite"><mpath href="#p4"/></animateMotion></circle>
+        <circle r="5" fill="#64748b"><animateMotion dur="1s" repeatCount="indefinite"><mpath href="#p5"/></animateMotion></circle>
+        <circle r="5" fill="#ca8a04"><animateMotion dur="1s" begin=".5s" repeatCount="indefinite"><mpath href="#p6"/></animateMotion></circle>
+        <circle r="6" fill="#c2410c"><animateMotion dur="2.2s" repeatCount="indefinite"><mpath href="#p7"/></animateMotion></circle>
+        <circle r="6" fill="#6d28d9"><animateMotion dur="2.2s" begin=".7s" repeatCount="indefinite"><mpath href="#p8"/></animateMotion></circle>
+        <circle r="6" fill="#6d28d9"><animateMotion dur="2.2s" begin="1.4s" repeatCount="indefinite"><mpath href="#p9"/></animateMotion></circle>
+      </g>
+    </svg>
+    <div class="legende">Bleu : partie de Rim · Orange : partie de Chouaib · Violet : partie de Haitam</div>
+  </div>
+  <div class="retenir">Toutes les informations, qu'elles soient anciennes ou en direct, prennent <b>le même chemin</b>. C'est le choix
+  principal du projet (les informaticiens l'appellent « architecture Kappa ») : un seul chemin, donc une seule façon de calculer, et
+  pas de risque d'obtenir deux résultats différents.</div>
+</section>
+
+<!-- 3. SOURCES -->
+<section id="sources" class="rim reveal">
+  <h2><span class="n rim">3</span>D'où viennent les informations ?</h2>
+  <div class="qui rim">📥 Responsable : Rim ZAKI (arrivée des données)</div>
+  <p>Le système reçoit trois sortes d'informations :</p>
+  <div class="image">
+    <svg viewBox="0 0 900 200" role="img" aria-label="Trois sources d'informations">
+      <g text-anchor="middle" font-size="16">
+        <g transform="translate(150,90)">
+          <rect x="-60" y="-45" width="120" height="90" rx="12" fill="#e2e8f0" stroke="#64748b" stroke-width="2"/>
+          <circle cx="0" cy="0" r="22" fill="#fff" stroke="#64748b" stroke-width="3"/>
+          <circle cx="60" cy="-45" r="6" fill="#1d4ed8"/>
+          <circle cx="60" cy="-45" class="onde" stroke="#1d4ed8"/><circle cx="60" cy="-45" class="onde d2" stroke="#1d4ed8"/><circle cx="60" cy="-45" class="onde d3" stroke="#1d4ed8"/>
+          <text y="80" font-weight="700">Les capteurs</text><text y="100" font-size="14" fill="#475569">une mesure toutes les 5 secondes</text>
+        </g>
+        <g transform="translate(450,90)">
+          <rect x="-50" y="-55" width="100" height="110" rx="8" fill="#fff" stroke="#1d4ed8" stroke-width="2"/>
+          <line x1="-35" y1="-30" x2="35" y2="-30" stroke="#94a3b8" stroke-width="3"/><line x1="-35" y1="-10" x2="35" y2="-10" stroke="#94a3b8" stroke-width="3"/>
+          <line x1="-35" y1="10" x2="20" y2="10" stroke="#94a3b8" stroke-width="3"/>
+          <line x1="-35" y1="30" x2="35" y2="30" stroke="#1d4ed8" stroke-width="3" class="trace" style="stroke-dasharray:70;stroke-dashoffset:70"/>
+          <text y="80" font-weight="700">Le carnet d'entretien</text><text y="100" font-size="14" fill="#475569">pannes, réparations, techniciens</text>
+        </g>
+        <g transform="translate(750,90)">
+          <rect x="-55" y="-50" width="110" height="28" rx="6" fill="#dbeafe" stroke="#1d4ed8"/>
+          <rect x="-55" y="-15" width="110" height="28" rx="6" fill="#dbeafe" stroke="#1d4ed8"/>
+          <rect x="-55" y="20" width="110" height="28" rx="6" fill="#dbeafe" stroke="#1d4ed8"/>
+          <text y="80" font-weight="700">L'historique</text><text y="100" font-size="14" fill="#475569">450 jours de mesures passées</text>
+        </g>
+      </g>
+    </svg>
+  </div>
+  <ul>
+    <li><b>Les capteurs</b> des machines envoient en continu la température, la vibration, la pression et la vitesse de rotation.</li>
+    <li><b>Le carnet d'entretien</b> de l'usine (une base de données) liste les machines, les pannes, les réparations et les techniciens.
+      Chaque fois qu'une ligne y est ajoutée ou modifiée, une copie part automatiquement vers notre système.</li>
+    <li><b>L'historique</b> : 6,5 millions de mesures passées, qui servent à apprendre à reconnaître les pannes.</li>
+  </ul>
+  <div class="analogie">Le carnet d'entretien est relié à notre système comme une <b>photocopieuse automatique</b> : dès qu'un technicien
+  écrit une ligne, une copie est envoyée, sans que personne n'ait à appuyer sur un bouton (en informatique : le « CDC », avec l'outil Debezium).</div>
+  <p style="font-size:15px;color:var(--doux)">Les données sont <b>fictives mais réalistes</b> : nous les avons fabriquées avec un programme, toujours
+  de la même façon (on obtient exactement les mêmes données à chaque fois), car une vraie usine ne nous aurait pas confié les siennes.</p>
+</section>
+
+<!-- 4. LE JOURNAL -->
+<section id="journal" class="rim reveal">
+  <h2><span class="n rim">4</span>Le journal : tout est noté, dans l'ordre</h2>
+  <div class="qui rim">📜 Responsable : Rim ZAKI (journal et relecture)</div>
+  <p>Toutes les informations arrivent d'abord dans un grand <b>journal</b> (l'outil s'appelle <b>Kafka</b>). Chaque message y est écrit
+  à la suite des autres, numéroté, et <b>n'est jamais effacé</b>.</p>
+  <div class="image">
+    <svg viewBox="0 0 900 170" role="img" aria-label="Des messages numérotés défilent sur un tapis">
+      <rect x="20" y="70" width="860" height="40" rx="20" fill="#e2e8f0"/>
+      <g font-size="14" text-anchor="middle" font-weight="700">
+        <g class="message" style="animation-delay:-7.5s"><rect x="0" y="62" width="70" height="56" rx="8" fill="#dbeafe" stroke="#1d4ed8"/><text x="35" y="95" fill="#1d4ed8">n°1</text></g>
+        <g class="message" style="animation-delay:-6s"><rect x="0" y="62" width="70" height="56" rx="8" fill="#dbeafe" stroke="#1d4ed8"/><text x="35" y="95" fill="#1d4ed8">n°2</text></g>
+        <g class="message" style="animation-delay:-4.5s"><rect x="0" y="62" width="70" height="56" rx="8" fill="#dbeafe" stroke="#1d4ed8"/><text x="35" y="95" fill="#1d4ed8">n°3</text></g>
+        <g class="message" style="animation-delay:-3s"><rect x="0" y="62" width="70" height="56" rx="8" fill="#dbeafe" stroke="#1d4ed8"/><text x="35" y="95" fill="#1d4ed8">n°4</text></g>
+        <g class="message" style="animation-delay:-1.5s"><rect x="0" y="62" width="70" height="56" rx="8" fill="#dbeafe" stroke="#1d4ed8"/><text x="35" y="95" fill="#1d4ed8">n°5</text></g>
+        <g class="message" style="animation-delay:0s"><rect x="0" y="62" width="70" height="56" rx="8" fill="#dbeafe" stroke="#1d4ed8"/><text x="35" y="95" fill="#1d4ed8">n°6</text></g>
+      </g>
+      <text x="450" y="40" text-anchor="middle" font-size="16" fill="#334155">les messages arrivent à la suite, chacun avec son numéro</text>
+      <text x="450" y="150" text-anchor="middle" font-size="15" fill="#475569">on peut toujours revenir au message n°1 et tout relire</text>
+    </svg>
+  </div>
+  <div class="analogie">C'est comme <b>l'enregistrement d'un match de football</b>. Si l'arbitre veut revoir une action, il rembobine.
+  Notre journal permet la même chose : on peut <b>tout revoir depuis le début</b>.</div>
+  <h3>Pourquoi c'est utile : « rejouer » quand on change une règle</h3>
+  <p>Au début, nous rejetions toute mesure à laquelle il manquait <b>un seul capteur</b>. Puis nous avons décidé de les garder, avec une
+  étiquette « capteur manquant ». Grâce au journal, nous avons <b>tout recalculé depuis le premier message</b>, automatiquement :</p>
+  <table class="simple">
+    <tr><th></th><th>Règle n°1 (ancienne)</th><th>Règle n°2 (nouvelle)</th></tr>
+    <tr><td>Mesures gardées</td><td>6 444 864</td><td><b>6 448 094</b> (+ 3 230 récupérées)</td></tr>
+    <tr><td>Mesures mises de côté</td><td>12 909 (0,20 %)</td><td>9 679 (0,15 %)</td></tr>
+  </table>
+  <div class="retenir">Les tableaux de bord se sont mis à jour tout seuls, sans retouche. C'est la preuve que le choix « un seul chemin »
+  fonctionne.</div>
+</section>
+
+<!-- 5. LES TROIS ÉTAGES -->
+<section id="etages" class="rim reveal">
+  <h2><span class="n rim">5</span>Les trois étages : brut, nettoyé, prêt à l'emploi</h2>
+  <div class="qui rim">🧹 Responsable : Rim ZAKI (stockage et contrôle qualité)</div>
+  <p>Les informations sont rangées dans un grand entrepôt numérique, organisé en <b>trois étages</b>, comme une cuisine :</p>
+  <div class="image">
+    <svg viewBox="0 0 900 330" role="img" aria-label="Les mesures passent de Bronze à Silver puis Gold ; une mauvaise mesure part en quarantaine">
+      <g font-size="15">
+        <rect x="40" y="20" width="520" height="80" rx="12" fill="#fef3c7" stroke="#a16207" stroke-width="2"/>
+        <text x="60" y="52" font-weight="700" fill="#a16207" font-size="18">🥉 Bronze : les courses en vrac</text><text x="60" y="78" fill="#475569">tout est gardé tel quel, rien n'est perdu</text>
+        <rect x="40" y="125" width="520" height="80" rx="12" fill="#f1f5f9" stroke="#64748b" stroke-width="2"/>
+        <text x="60" y="157" font-weight="700" fill="#475569" font-size="18">🥈 Silver : les légumes lavés et triés</text><text x="60" y="183" fill="#475569">contrôlé, sans doublon, noms des techniciens masqués</text>
+        <rect x="40" y="230" width="520" height="80" rx="12" fill="#fef9c3" stroke="#ca8a04" stroke-width="2"/>
+        <text x="60" y="262" font-weight="700" fill="#a16207" font-size="18">🥇 Gold : le plat servi</text><text x="60" y="288" fill="#475569">chiffres clés, résumés par heure, prêts pour les écrans</text>
+        <rect x="660" y="140" width="200" height="110" rx="12" fill="#fee2e2" stroke="#dc2626" stroke-width="2"/>
+        <text x="760" y="180" text-anchor="middle" font-weight="700" fill="#dc2626">🚫 Quarantaine</text>
+        <text x="760" y="205" text-anchor="middle" fill="#475569">mesures douteuses,</text><text x="760" y="225" text-anchor="middle" fill="#475569">avec la raison du rejet</text>
+      </g>
+      <path id="bon" d="M500 60 L500 165 L500 270" fill="none"/>
+      <path id="mauvais" d="M520 60 C 560 60, 600 110, 600 150 C 600 180, 640 195, 700 195" fill="none" stroke="#dc2626" stroke-dasharray="6 6" stroke-width="2"/>
+      <circle r="9" fill="#15803d"><animateMotion dur="3s" repeatCount="indefinite"><mpath href="#bon"/></animateMotion></circle>
+      <circle r="9" fill="#15803d"><animateMotion dur="3s" begin="1s" repeatCount="indefinite"><mpath href="#bon"/></animateMotion></circle>
+      <circle r="9" fill="#dc2626"><animateMotion dur="3s" begin="2s" repeatCount="indefinite"><mpath href="#mauvais"/></animateMotion></circle>
+    </svg>
+    <div class="legende">Point vert : une bonne mesure qui descend les étages · Point rouge : une mesure douteuse envoyée en quarantaine</div>
+  </div>
+  <div class="deux">
+    <div>
+      <h3>Le contrôle qualité à l'entrée</h3>
+      <p>Avant d'entrer à l'étage Silver, chaque mesure passe un <b>contrôle</b> (outil : Great Expectations) : valeur impossible
+      (une température de 900 °C), machine inconnue, doublon… Les mesures douteuses ne sont pas jetées : elles vont en
+      <b>quarantaine</b> avec une étiquette qui dit pourquoi.</p>
+    </div>
+    <div>
+      <h3>Résultat</h3>
+      <p>Nous avions volontairement glissé de fausses erreurs dans les données pour tester le contrôle. Il les a <b>toutes retrouvées</b>,
+      soit environ <b>0,15 %</b> des mesures. Et rien n'est perdu : mesures gardées + mesures en quarantaine = exactement le total reçu.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 6. LES CHIFFRES CLÉS -->
+<section id="chiffres" class="chouaib reveal">
+  <h2><span class="n chouaib">6</span>Les chiffres clés pour diriger l'usine</h2>
+  <div class="qui chouaib">📐 Responsable : Chouaib IKTACHE (calcul des indicateurs)</div>
+  <p>À l'étage Gold, le système calcule les chiffres dont un directeur d'usine a besoin :</p>
+  <div class="image">
+    <svg viewBox="0 0 900 200" role="img" aria-label="Frise : la machine marche, tombe en panne, est réparée, remarche">
+      <g font-size="15">
+        <rect x="30" y="70" width="330" height="40" rx="6" fill="#bbf7d0"/><text x="195" y="96" text-anchor="middle">la machine fonctionne</text>
+        <rect x="360" y="70" width="80" height="40" fill="#fecaca"/><text x="400" y="96" text-anchor="middle">panne</text>
+        <rect x="440" y="70" width="390" height="40" rx="6" fill="#bbf7d0"/><text x="635" y="96" text-anchor="middle">elle refonctionne</text>
+        <path d="M30 140 L360 140" stroke="#15803d" stroke-width="3" class="trace"/>
+        <text x="195" y="165" text-anchor="middle" fill="#15803d" font-weight="700">MTBF : temps entre deux pannes</text>
+        <path d="M360 40 L440 40" stroke="#dc2626" stroke-width="3"/>
+        <text x="400" y="30" text-anchor="middle" fill="#dc2626" font-weight="700">MTTR : durée de réparation</text>
+      </g>
+    </svg>
+  </div>
+  <div class="chiffres">
+    <div class="chiffre"><div class="v" data-compte="1407">0</div><div class="l">pannes sur 450 jours</div></div>
+    <div class="chiffre"><div class="v">≈ 3 h</div><div class="l">pour réparer une panne en moyenne (MTTR 3,02 h)</div></div>
+    <div class="chiffre"><div class="v">≈ 33 j</div><div class="l">entre deux pannes d'une machine (MTBF 792 h)</div></div>
+    <div class="chiffre"><div class="v">99,62 %</div><div class="l">du temps, les machines fonctionnent (disponibilité)</div></div>
+  </div>
+  <h3>Le « cube » : regarder les chiffres sous tous les angles</h3>
+  <p>Ces chiffres sont rangés comme dans un <b>tableau croisé</b> qu'on peut plier dans tous les sens : par site, par ligne de
+  production, par machine, par mois, par type de panne. On répond ainsi à « Où ont lieu les pannes ? Combien coûtent-elles ? Quel site
+  s'améliore ? ». Le total général est vérifié : il est toujours égal à la somme des sites.</p>
+  <div class="image">
+    <svg viewBox="0 0 900 230" role="img" aria-label="Pannes par site">
+      <g font-size="15" text-anchor="middle">
+        <line x1="80" y1="190" x2="820" y2="190" stroke="#94a3b8"/>
+        <rect class="colonne" x="160" y="45" width="120" height="145" fill="#fb923c"/><text x="220" y="215">Casablanca</text>
+        <rect class="colonne" x="390" y="55" width="120" height="135" fill="#fb923c" style="animation-delay:.3s"/><text x="450" y="215">Kénitra</text>
+        <rect class="colonne" x="620" y="62" width="120" height="128" fill="#fb923c" style="animation-delay:.6s"/><text x="680" y="215">Tanger</text>
+        <text x="450" y="25" fill="#334155">Nombre de pannes par site (exemple de lecture du cube)</text>
+      </g>
+    </svg>
+  </div>
+</section>
+
+<!-- 7. LA PRÉDICTION -->
+<section id="prediction" class="chouaib reveal">
+  <h2><span class="n chouaib">7</span>La prédiction : apprendre les signes avant-coureurs</h2>
+  <div class="qui chouaib">🔮 Responsable : Chouaib IKTACHE (apprentissage automatique)</div>
+  <p>Un programme a étudié les 450 jours d'historique pour <b>apprendre ce qui se passe juste avant une panne</b> : la vibration qui
+  augmente, la température qui grimpe, l'irrégularité des mesures… C'est ce qu'on appelle l'<b>apprentissage automatique</b>
+  (« machine learning »).</p>
+  <div class="analogie">Un mécanicien expérimenté « sent » qu'un moteur va lâcher, parce qu'il a déjà entendu ce bruit des centaines de
+  fois. Notre programme fait pareil, mais avec des millions de mesures.</div>
+  <h3>Essayez vous-même</h3>
+  <p>Déplacez le curseur pour faire monter la vibration d'une machine. Le système calcule un <b>score de risque</b> entre 0 et 1. Il ne
+  donne l'alerte qu'au-dessus de <b>0,955</b> : il préfère être sûr de lui plutôt que de sonner pour rien.</p>
+  <div class="image" style="padding:20px">
+    <label for="vib"><b>Vibration de la machine :</b> <span id="vibVal">normale</span></label>
+    <input id="vib" type="range" min="0" max="100" value="20">
+    <svg viewBox="0 0 900 90" role="img" aria-label="Jauge du score de risque">
+      <rect x="20" y="30" width="860" height="30" rx="15" fill="#e2e8f0"/>
+      <rect id="jauge" x="20" y="30" width="100" height="30" rx="15" fill="#15803d"/>
+      <line x1="841" y1="15" x2="841" y2="75" stroke="#dc2626" stroke-width="3" stroke-dasharray="5 4"/>
+      <text x="841" y="12" text-anchor="middle" font-size="14" fill="#dc2626">seuil 0,955</text>
+      <text x="20" y="85" font-size="14" fill="#475569">0 : aucun risque</text><text x="880" y="85" text-anchor="end" font-size="14" fill="#475569">1 : panne certaine</text>
+    </svg>
+    <div>Score de risque : <b id="score">0,02</b></div>
+    <div id="etat" class="etat calme">✔ Machine normale : pas d'alerte</div>
+  </div>
+  <h3>Trois méthodes comparées</h3>
+  <p>Nous avons comparé une règle simple et deux programmes d'apprentissage. La note ci-dessous (le « F1 ») mesure, sur 1, si le système
+  trouve bien les pannes <b>sans</b> donner trop de fausses alertes. Les essais ont été faits sur une période que le programme n'avait jamais vue.</p>
+  <div><b>Règle simple</b> (« alerte si la vibration dépasse une limite ») : 0,61</div>
+  <div class="barre"><i data-w="61%" style="background:#94a3b8"></i></div>
+  <div><b>Méthode n°1</b> (régression logistique) : 0,76</div>
+  <div class="barre"><i data-w="76%" style="background:#fdba74"></i></div>
+  <div><b>Méthode n°2, retenue</b> (« arbres de décision » en équipe, GBT) : 0,78</div>
+  <div class="barre"><i data-w="78%" style="background:#c2410c"></i></div>
+  <div class="retenir">Le meilleur programme devient le « <b>champion</b> ». Chaque nouveau candidat doit faire <b>mieux</b> que lui
+  pour le remplacer : on ne met jamais en service un modèle moins bon. Chaque essai est noté dans un carnet de laboratoire
+  numérique (MLflow).</div>
+</section>
+
+<!-- 8. CHAQUE NUIT -->
+<section id="nuit" class="haitam reveal">
+  <h2><span class="n haitam">8</span>Chaque nuit, tout se refait tout seul</h2>
+  <div class="qui haitam">🌙 Responsable : Haitam SALAH-EDDINE (organisation automatique), avec Chouaib IKTACHE pour le carnet des modèles</div>
+  <p>Chaque nuit à <b>3 h du matin</b>, un « chef d'orchestre » (l'outil s'appelle <b>Airflow</b>) lance les tâches dans le bon ordre,
+  sans intervention humaine. Si une étape échoue, la suite ne démarre pas, et l'erreur est visible.</p>
+  <div class="image">
+    <svg viewBox="0 0 960 170" role="img" aria-label="Les étapes de la nuit s'allument l'une après l'autre">
+      <text x="30" y="30" font-size="28">🌙</text><text x="70" y="30" font-size="18" font-weight="700" fill="#6d28d9">03:00</text>
+      <g font-size="14" text-anchor="middle">
+        <rect class="etape" x="10" y="60" width="125" height="70" rx="10" stroke-width="2"/><text x="72" y="92">1. Contrôle</text><text x="72" y="112">qualité</text>
+        <rect class="etape" x="145" y="60" width="125" height="70" rx="10" stroke-width="2" style="animation-delay:1.2s"/><text x="207" y="92">2. Chiffres</text><text x="207" y="112">clés (cube)</text>
+        <rect class="etape" x="280" y="60" width="125" height="70" rx="10" stroke-width="2" style="animation-delay:2.4s"/><text x="342" y="92">3. Préparer</text><text x="342" y="112">les indices</text>
+        <rect class="etape" x="415" y="60" width="125" height="70" rx="10" stroke-width="2" style="animation-delay:3.6s"/><text x="477" y="92">4. Entraîner</text><text x="477" y="112">3 méthodes</text>
+        <rect class="etape" x="550" y="60" width="125" height="70" rx="10" stroke-width="2" style="animation-delay:4.8s"/><text x="612" y="92">5. Comparer</text><text x="612" y="112">au champion</text>
+        <rect class="etape" x="685" y="60" width="125" height="70" rx="10" stroke-width="2" style="animation-delay:6s"/><text x="747" y="92">6. Nommer</text><text x="747" y="112">le champion</text>
+        <rect class="etape" x="820" y="60" width="125" height="70" rx="10" stroke-width="2" style="animation-delay:7.2s"/><text x="882" y="92">7. Prédire</text><text x="882" y="112">les pannes</text>
+      </g>
+      <text x="480" y="160" text-anchor="middle" font-size="15" fill="#475569">chaque étape s'allume quand elle est terminée</text>
+    </svg>
+  </div>
+  <div class="analogie">C'est comme une <b>boulangerie automatique</b> : la nuit, la machine pétrit, fait lever, cuit, puis range le pain dans
+  la vitrine. Le matin, tout est prêt, et si le four est tombé en panne, on le sait tout de suite.</div>
+</section>
+
+<!-- 9. LES ÉCRANS -->
+<section id="ecrans" class="haitam reveal">
+  <h2><span class="n haitam">9</span>Les écrans : deux publics, deux tableaux de bord</h2>
+  <div class="qui haitam">📊 Responsable : Haitam SALAH-EDDINE (visualisation)</div>
+  <div class="deux">
+    <div>
+      <h3>Pour le responsable de l'usine (Superset)</h3>
+      <p>12 graphiques : nombre de pannes, coûts, disponibilité par site, et surtout le <b>« Top 10 des machines les plus à risque »</b>,
+      avec la ligne du seuil d'alerte. Un compte « analyste » peut tout regarder mais <b>ne peut rien modifier</b>.</p>
+      <div class="image">
+        <svg viewBox="0 0 400 220" role="img" aria-label="Tableau de bord métier">
+          <rect x="5" y="5" width="390" height="210" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+          <rect x="20" y="20" width="110" height="50" rx="6" fill="#ede9fe"/><text x="75" y="52" text-anchor="middle" font-size="18" font-weight="700" fill="#6d28d9">99,6 %</text>
+          <rect x="145" y="20" width="110" height="50" rx="6" fill="#ede9fe"/><text x="200" y="52" text-anchor="middle" font-size="18" font-weight="700" fill="#6d28d9">3 h</text>
+          <rect x="270" y="20" width="110" height="50" rx="6" fill="#fee2e2"/><text x="325" y="52" text-anchor="middle" font-size="18" font-weight="700" fill="#dc2626">1 ⚠</text>
+          <g>
+            <rect class="colonne" x="30" y="110" width="40" height="90" fill="#a78bfa"/>
+            <rect class="colonne" x="90" y="130" width="40" height="70" fill="#a78bfa" style="animation-delay:.2s"/>
+            <rect class="colonne" x="150" y="100" width="40" height="100" fill="#a78bfa" style="animation-delay:.4s"/>
+            <rect class="colonne" x="210" y="140" width="40" height="60" fill="#a78bfa" style="animation-delay:.6s"/>
+            <rect class="colonne" x="270" y="120" width="40" height="80" fill="#a78bfa" style="animation-delay:.8s"/>
+            <rect class="colonne" x="330" y="95" width="40" height="105" fill="#dc2626" style="animation-delay:1s"/>
+          </g>
+        </svg>
+      </div>
+    </div>
+    <div>
+      <h3>Pour l'équipe informatique (Grafana)</h3>
+      <p>Il montre en <b>temps réel</b> si le système va bien : combien de messages arrivent par seconde, si le traitement prend du retard,
+      et les valeurs des capteurs en direct.</p>
+      <div class="image">
+        <svg viewBox="0 0 400 220" role="img" aria-label="Tableau de bord technique en temps réel">
+          <rect x="5" y="5" width="390" height="210" rx="10" fill="#0f172a"/>
+          <text x="20" y="32" fill="#86efac" font-size="15">● en direct · ≈ 18 messages / seconde</text>
+          <path d="M20 150 L60 130 L100 140 L140 110 L180 125 L220 100 L260 118 L300 95 L340 112 L380 90" fill="none" stroke="#38bdf8" stroke-width="3" class="trace"/>
+          <path d="M20 190 L380 190" stroke="#334155"/>
+          <text x="20" y="208" fill="#94a3b8" font-size="13">retard du traitement : 0 message</text>
+        </svg>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 10. PROTECTION -->
+<section id="protection" class="haitam reveal">
+  <h2><span class="n haitam">10</span>Protéger les données des personnes</h2>
+  <div class="qui haitam">🔒 Responsable : Haitam SALAH-EDDINE (gouvernance, sécurité et RGPD)</div>
+  <p>Les techniciens sont des <b>personnes</b> : leur nom, leur e-mail et leur matricule sont protégés par la loi (le <b>RGPD</b>).
+  Nous avons appliqué quatre protections :</p>
+  <div class="deux">
+    <div>
+      <h3>1. Masquer les noms</h3>
+      <p>Dès l'étage Silver, le matricule est remplacé par un <b>code illisible</b> et l'e-mail est supprimé. On peut encore compter les
+      interventions d'un technicien, sans savoir qui il est.</p>
+      <div class="image">
+        <svg viewBox="0 0 400 110" role="img" aria-label="Un matricule remplacé par un code">
+          <g class="avant"><rect x="60" y="25" width="280" height="55" rx="10" fill="#dbeafe" stroke="#1d4ed8"/><text x="200" y="60" text-anchor="middle" font-size="19">👤 Technicien T-0042</text></g>
+          <g class="apres"><rect x="60" y="25" width="280" height="55" rx="10" fill="#f1f5f9" stroke="#64748b"/><text x="200" y="60" text-anchor="middle" font-size="19" font-family="Consolas,monospace">🔒 a3f9…c71e</text></g>
+        </svg>
+      </div>
+    </div>
+    <div>
+      <h3>2. Le droit à l'oubli</h3>
+      <p>Si un technicien demande qu'on l'efface, une seule commande le supprime <b>partout</b> : dans la base, dans le journal et dans les
+      trois étages, y compris les anciennes copies. Testé : le technicien n°15 a été effacé, et les chiffres de l'usine sont
+      <b>restés identiques</b>.</p>
+      <div class="image">
+        <svg viewBox="0 0 400 110" role="img" aria-label="Une fiche qui s'efface">
+          <g class="efface"><rect x="80" y="20" width="240" height="70" rx="10" fill="#fef3c7" stroke="#a16207"/><text x="200" y="50" text-anchor="middle" font-size="16">Fiche du technicien n°15</text><text x="200" y="72" text-anchor="middle" font-size="14" fill="#475569">nom · e-mail · matricule</text></g>
+        </svg>
+      </div>
+    </div>
+    <div>
+      <h3>3. Chacun ses clés</h3>
+      <p>L'étage Bronze (qui contient encore les noms) n'est accessible qu'au programme de traitement. Les tableaux de bord n'ont le droit
+      que de <b>lire</b> l'étage Gold. 18 tests sur 18 confirment ces droits.</p>
+    </div>
+    <div>
+      <h3>4. Un catalogue</h3>
+      <p>Comme le fichier d'une bibliothèque, un catalogue (OpenMetadata) décrit chaque table : son contenu, son responsable, les colonnes
+      sensibles (étiquetées « donnée personnelle ») et d'où viennent les données.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 11. UN SEUL PC -->
+<section id="machine" class="haitam reveal">
+  <h2><span class="n haitam">11</span>Tout tient dans un seul ordinateur</h2>
+  <div class="qui haitam">🖥️ Responsable : Haitam SALAH-EDDINE (installation et ressources)</div>
+  <p>Le système complet compte <b>15 programmes</b> qui travaillent ensemble. Chacun est rangé dans sa propre « boîte »
+  (outil : <b>Docker</b>), comme des containers sur un bateau : on peut les démarrer tous d'une seule commande, sur n'importe quel PC.</p>
+  <div class="image">
+    <svg viewBox="0 0 900 210" role="img" aria-label="Quinze boîtes dans un ordinateur et la mémoire utilisée">
+      <rect x="20" y="10" width="860" height="140" rx="14" fill="#f8fafc" stroke="#94a3b8" stroke-width="2"/>
+      <g id="boites"></g>
+      <text x="20" y="180" font-size="15" fill="#334155">Mémoire réservée : 11 Go sur les 16 Go du PC</text>
+      <rect x="20" y="190" width="860" height="14" rx="7" fill="#e2e8f0"/>
+      <rect x="20" y="190" width="591" height="14" rx="7" fill="#6d28d9"><animate attributeName="width" from="0" to="591" dur="2.5s" fill="freeze"/></rect>
+    </svg>
+  </div>
+  <div class="retenir">Une seule commande, <b>make demo</b>, démarre tout et vérifie que chaque programme est en bonne santé.</div>
+</section>
+
+<!-- 12. LA DÉMO -->
+<section id="demo" class="equipe reveal">
+  <h2><span class="n equipe">12</span>La démonstration du jour J</h2>
+  <div class="qui equipe">🎬 Les trois membres : Rim ZAKI (données et étages), Chouaib IKTACHE (prédiction), Haitam SALAH-EDDINE (sécurité et conclusion)</div>
+  <p>Devant le jury, nous provoquons une <b>panne de démonstration</b> sur la machine <b>M-010</b> : sa vibration va monter pendant
+  10 minutes, comme lors d'une vraie usure de roulement (accélérée : en réalité, cela prend 1 à 3 jours). Le système doit donner l'alerte
+  <b>avant</b> la panne. Appuyez sur le bouton pour voir le scénario en accéléré.</p>
+  <div class="image" style="padding:18px">
+    <svg viewBox="0 0 900 260" role="img" aria-label="Scénario de la démonstration : la vibration monte, l'alerte arrive avant la panne">
+      <line x1="60" y1="220" x2="860" y2="220" stroke="#94a3b8"/>
+      <line x1="60" y1="20" x2="60" y2="220" stroke="#94a3b8"/>
+      <g font-size="13" fill="#475569" text-anchor="middle">
+        <text x="60" y="240">0 min</text><text x="220" y="240">2</text><text x="380" y="240">4</text><text x="540" y="240">6</text><text x="700" y="240">8</text><text x="860" y="240">10 min</text>
+      </g>
+      <text x="70" y="35" font-size="14" fill="#475569">vibration de M-010</text>
+      <rect x="460" y="20" width="240" height="200" fill="#fee2e2" opacity=".6"/>
+      <text x="580" y="45" text-anchor="middle" font-size="14" fill="#dc2626" font-weight="700">l'alerte arrive ici</text>
+      <text x="580" y="63" text-anchor="middle" font-size="13" fill="#dc2626">entre 5 et 8 min</text>
+      <line x1="860" y1="20" x2="860" y2="220" stroke="#0f172a" stroke-width="3"/>
+      <text x="850" y="90" text-anchor="end" font-size="14" font-weight="700">panne</text>
+      <polyline id="courbe" fill="none" stroke="#c2410c" stroke-width="4" points=""/>
+      <circle id="curseur" r="8" fill="#c2410c" cx="60" cy="200"/>
+      <g id="bulle" opacity="0"><rect x="470" y="140" width="190" height="46" rx="10" fill="#dc2626"/><text x="565" y="169" text-anchor="middle" fill="#fff" font-weight="700" font-size="16">⚠ ALERTE M-010</text></g>
+    </svg>
+    <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+      <button class="bouton" id="lancer">▶ Lancer la démonstration</button>
+      <span id="horloge" style="font-size:20px;font-weight:700">0:00</span>
+      <span id="msgDemo" style="color:var(--doux)">La machine fonctionne normalement.</span>
+    </div>
+  </div>
+  <table class="simple">
+    <tr><th>Étape</th><th>Ce qu'on montre</th><th>Qui</th></tr>
+    <tr><td>Les données arrivent</td><td>le journal reçoit les mesures en direct ; le carnet d'entretien est recopié</td><td>Rim ZAKI</td></tr>
+    <tr><td>Les trois étages et le rejeu</td><td>contrôle qualité, quarantaine, tout recalculer depuis le début</td><td>Rim ZAKI</td></tr>
+    <tr><td>Chiffres et prédiction</td><td>indicateurs, comparaison des méthodes, champion, alerte de M-010</td><td>Chouaib IKTACHE</td></tr>
+    <tr><td>Nuit, sécurité, RGPD</td><td>tâches automatiques, compte en lecture seule, droit à l'oubli, catalogue</td><td>Haitam SALAH-EDDINE</td></tr>
+  </table>
+</section>
+
+<!-- 13. LIMITES -->
+<section id="limites" class="equipe reveal">
+  <h2><span class="n equipe">13</span>Ce que le projet ne fait pas (encore)</h2>
+  <div class="qui equipe">🤝 Bilan des trois membres : Rim ZAKI, Chouaib IKTACHE, Haitam SALAH-EDDINE</div>
+  <ul>
+    <li><b>Les données sont fictives.</b> Le programme reconnaît des signes de panne que nous avons nous-mêmes fabriqués. Les bons scores
+    prouvent que la chaîne fonctionne, pas qu'il prédirait les pannes d'une vraie usine sans être réentraîné.</li>
+    <li><b>Un seul ordinateur.</b> Dans une vraie entreprise, le système serait réparti sur plusieurs serveurs pour ne jamais s'arrêter.</li>
+    <li><b>Le journal garde tout, pour toujours.</b> C'est pratique pour tout recalculer, mais cela prend de la place avec les années.</li>
+    <li><b>Le score n'est pas un pourcentage.</b> Un score de 0,955 ne veut pas dire « 95,5 % de chances de panne » ; il sert surtout à
+    classer les machines de la plus à la moins risquée.</li>
+  </ul>
+  <div class="retenir">Ce qui marche, et qui a été <b>vérifié par des tests chiffrés</b> : aucune mesure perdue, contrôle qualité,
+  recalcul complet depuis le début, prédiction sans tricherie sur le futur, effacement d'une personne partout, et droits d'accès respectés.</div>
+</section>
+
+<!-- 14. LES MOTS -->
+<section id="mots" class="equipe reveal">
+  <h2><span class="n equipe">14</span>Les mots techniques, traduits</h2>
+  <div class="qui equipe">📖 Petit dictionnaire de l'équipe</div>
+  <dl class="glossaire">
+    <dt>Big Data</dt><dd>Des données trop nombreuses pour un tableur : ici, plus de 6 millions de mesures.</dd>
+    <dt>Capteur</dt><dd>Petit appareil qui mesure (température, vibration…) et envoie la valeur.</dd>
+    <dt>Kafka (le journal)</dt><dd>Un registre où chaque message est noté dans l'ordre, sans jamais être effacé.</dd>
+    <dt>CDC / Debezium</dt><dd>La « photocopieuse automatique » qui recopie chaque changement du carnet d'entretien.</dd>
+    <dt>Bronze, Silver, Gold</dt><dd>Les trois étages : brut, nettoyé, prêt à l'emploi.</dd>
+    <dt>Quarantaine</dt><dd>Le bac où l'on met les mesures douteuses, avec la raison du rejet.</dd>
+    <dt>Architecture Kappa</dt><dd>Un seul chemin pour toutes les données, anciennes ou en direct.</dd>
+    <dt>Rejeu</dt><dd>Tout recalculer depuis le premier message du journal, après avoir changé une règle.</dd>
+    <dt>MTBF / MTTR</dt><dd>Temps moyen entre deux pannes / temps moyen de réparation.</dd>
+    <dt>Disponibilité</dt><dd>Part du temps pendant laquelle une machine fonctionne.</dd>
+    <dt>Apprentissage automatique (Machine Learning)</dt><dd>Un programme qui apprend à partir d'exemples, au lieu de suivre des règles écrites à la main.</dd>
+    <dt>Champion</dt><dd>Le meilleur modèle de prédiction, celui qui est en service.</dd>
+    <dt>Seuil</dt><dd>La limite au-dessus de laquelle on donne l'alerte (ici 0,955).</dd>
+    <dt>Airflow</dt><dd>Le chef d'orchestre qui lance les tâches de la nuit dans le bon ordre.</dd>
+    <dt>Superset / Grafana</dt><dd>Les tableaux de bord : pour l'usine / pour l'équipe informatique.</dd>
+    <dt>RGPD</dt><dd>La loi européenne qui protège les données des personnes.</dd>
+    <dt>Docker</dt><dd>Des « boîtes » qui contiennent chacune un programme prêt à démarrer.</dd>
+  </dl>
+</section>
+
+</main>
+
+<footer>
+  PrediMaint · Rim ZAKI · Chouaib IKTACHE · Haitam SALAH-EDDINE · EMSI, module Processus Décisionnel Big Data<br>
+  Code source : github.com/Salah-Haitam/PrediMaint · Version rendue v1.5
+</footer>
+
+<script>
+(function(){
+  var reduit = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduit) document.querySelectorAll("svg").forEach(function(s){ if (s.pauseAnimations) s.pauseAnimations(); });
+  function fr(n){ return n.toLocaleString("fr-FR"); }
+
+  // apparition des sections, compteurs et barres au défilement
+  function compter(el){
+    var cible = +el.dataset.compte, t0 = null, d = reduit ? 0 : 1600;
+    function pas(t){ if(!t0) t0=t; var p = d ? Math.min((t-t0)/d,1) : 1;
+      el.textContent = fr(Math.round(cible*(1-Math.pow(1-p,3)))); if(p<1) requestAnimationFrame(pas); }
+    requestAnimationFrame(pas);
+  }
+  var obs = new IntersectionObserver(function(entrees){
+    entrees.forEach(function(e){
+      if(!e.isIntersecting) return;
+      e.target.classList.add("vu");
+      e.target.querySelectorAll("[data-compte]").forEach(function(c){ if(!c.dataset.fait){ c.dataset.fait=1; compter(c); }});
+      e.target.querySelectorAll(".barre i").forEach(function(b){ b.style.width = b.dataset.w; });
+      obs.unobserve(e.target);
+    });
+  }, {threshold:0.12});
+  document.querySelectorAll(".reveal").forEach(function(s){ obs.observe(s); });
+
+  // 15 boîtes Docker
+  var noms = ["Postgres","Kafka","Connect","MinIO","Spark maître","Spark ouvrier","Streaming","Airflow","MLflow","Superset","Prometheus","Grafana","Exporteur","Simulateur","Carnet"];
+  var g = document.getElementById("boites"), ns = "http://www.w3.org/2000/svg";
+  noms.forEach(function(n,i){
+    var x = 35 + (i%8)*105, y = 25 + Math.floor(i/8)*62;
+    var gr = document.createElementNS(ns,"g");
+    gr.innerHTML = '<rect x="'+x+'" y="'+y+'" width="95" height="50" rx="8" fill="#ede9fe" stroke="#6d28d9"/>' +
+      '<text x="'+(x+47)+'" y="'+(y+30)+'" text-anchor="middle" font-size="12">'+n+'</text>';
+    if(!reduit){ gr.style.opacity = 0; gr.style.transition = "opacity .5s "+(i*0.12)+"s"; setTimeout(function(){ gr.style.opacity = 1; }, 300); }
+    g.appendChild(gr);
+  });
+
+  // curseur de vibration -> score de risque
+  var vib = document.getElementById("vib"), jauge = document.getElementById("jauge"),
+      score = document.getElementById("score"), etat = document.getElementById("etat"), vv = document.getElementById("vibVal");
+  function maj(){
+    var v = +vib.value, s = 1/(1+Math.exp(-(v-78)/4.2));
+    jauge.setAttribute("width", Math.max(30, 860*s));
+    jauge.setAttribute("fill", s>=0.955 ? "#dc2626" : (s>0.5 ? "#f59e0b" : "#15803d"));
+    score.textContent = s.toFixed(3).replace(".", ",");
+    vv.textContent = v<40 ? "normale" : v<70 ? "un peu élevée" : v<90 ? "élevée" : "très élevée";
+    if (s>=0.955){ etat.className="etat alarme"; etat.textContent="⚠ ALERTE : risque de panne dans les 24 h"; }
+    else if (s>0.5){ etat.className="etat calme"; etat.style.background="#fef3c7"; etat.style.color="#a16207"; etat.textContent="Surveillance : le risque augmente, mais pas encore d'alerte"; return; }
+    else { etat.className="etat calme"; etat.textContent="✔ Machine normale : pas d'alerte"; }
+    etat.style.background=""; etat.style.color="";
+  }
+  vib.addEventListener("input", maj); maj();
+
+  // démonstration accélérée : 10 minutes en 20 secondes
+  var btn = document.getElementById("lancer"), courbe = document.getElementById("courbe"), cur = document.getElementById("curseur"),
+      bulle = document.getElementById("bulle"), horloge = document.getElementById("horloge"), msg = document.getElementById("msgDemo"), enCours = false;
+  function vibration(m){ return m<1 ? 0.08 : 0.08 + 0.92*Math.pow((m-1)/9, 1.6); }
+  function point(m){ return [60 + m*80, 210 - 180*vibration(m)]; }
+  btn.addEventListener("click", function(){
+    if (enCours) return; enCours = true; btn.disabled = true;
+    var pts = [], t0 = null, D = reduit ? 1 : 20000, alerte = false;
+    bulle.setAttribute("opacity", 0); msg.textContent = "Commande envoyée : la vibration de M-010 commence à monter…";
+    function pas(t){
+      if(!t0) t0 = t; var m = Math.min((t-t0)/D, 1)*10;
+      var p = point(m); pts.push(p.join(",")); courbe.setAttribute("points", pts.join(" "));
+      cur.setAttribute("cx", p[0]); cur.setAttribute("cy", p[1]);
+      var mm = Math.floor(m), ss = Math.floor((m-mm)*60); horloge.textContent = mm + ":" + (ss<10?"0":"") + ss;
+      if (!alerte && m >= 5.3){ alerte = true; bulle.setAttribute("opacity", 1);
+        msg.textContent = "5 min 18 s : le score dépasse 0,955, l'alerte s'affiche sur le tableau de bord, avant la panne."; }
+      if (m < 10) requestAnimationFrame(pas);
+      else { msg.textContent = "10 min : la machine tombe en panne… mais l'alerte avait été donnée près de 5 minutes avant."; btn.disabled = false; btn.textContent = "↻ Rejouer"; enCours = false; }
+    }
+    requestAnimationFrame(pas);
+  });
+})();
+</script>
+</body>
+</html>
